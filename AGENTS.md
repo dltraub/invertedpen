@@ -2,8 +2,12 @@
 # Project Goal
 In this project I want to simulate an inverted pendulum on a cart with the goal of playing with and testing control systems. I want to set up a running simulation and based thereon decide on mechanical system architecture to build the system in real and run it on a microcontroller.
 
+## Python environment
+The environment in which this project runs is conda "invpen"
+conda activate invpen
+
 ## Software Design
-The main programming language is Python.
+The main programming language is Python. Selected interpreter should be in the local conda env 'invpen', which contains all packages specified in requirements.txt.
 I want to derive the equations of motion symbolically with SymPy (sympy.physics.mechanics, Lagrange or Kane). For numerics, automatic differentiation, integrators, NLP, eventual C code generation for the real system I want to use CasADI. Linearization, LQR and analysis can be done with SciPy.
 Define every plant as a continuous-time system
 
@@ -46,13 +50,21 @@ Model the actuator as a separate subsystem and connect it to the mechanics, in t
 ## Control System
 The first control subproblem is to perform balance control around an upright equilibrium of the pendulum via LQR control. Afterwards come swing-up control with iLQR and MPC and a state estimator (kalman filter or observer).
 
+## Logging
 
-## Animation
-I want a way to view animated simulation runs offline. Matplotlib FuncAnimation could be useful. Visualization should be a stand-alone module independent from dynamics.
+Goal: I want a logging module that saves simulation data so that it can later be used for plots.
+The simulations should be logged by default with a flag option to run the sim without logging.
+What to log:
+Trajectories
+Full configuration (all parameters, model choice, controller settings, weights, horizon, sample time) as JSON/YAML
+Random seed(s)
+Git commit hash and whether the working tree was dirty
+Timestamp and a descriptive tag
+Use a logger object with a log(step, **signals) interface and have it write to the backend of your choice. That keeps simulation code independent of the storage format, which fits your goal of swapping models easily.
+Buffer in memory and write once at the end of a run, rather than writing row by row.
+Store units and signal names in the metadata, not just in your head.
 
-## Planning
 
-Don't implement anything yet. Help me identify missing requirements and ambiguities.
 
 ## Testing
 
