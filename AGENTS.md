@@ -50,13 +50,9 @@ Model the actuator as a separate subsystem and connect it to the mechanics, in t
 ## Control System
 The first control subproblem is to perform balance control around an upright equilibrium of the pendulum via LQR control. Afterwards come swing-up control with iLQR and MPC and a state estimator (kalman filter or observer).
 
-
-## Animation
-I want a way to view animated simulation runs offline. Matplotlib FuncAnimation could be useful. Visualization should be a stand-alone module independent from dynamics.
-
 ## Logging
 
-Goal: I want a logging module that saves simulation data so that it can later be used for plots, for example with matplotlib. I am unexperienced in logging and don't know which method to use. 
+Goal: I want a logging module that saves simulation data so that it can later be used for plots.
 The simulations should be logged by default with a flag option to run the sim without logging.
 What to log:
 Trajectories
@@ -68,9 +64,7 @@ Use a logger object with a log(step, **signals) interface and have it write to t
 Buffer in memory and write once at the end of a run, rather than writing row by row.
 Store units and signal names in the metadata, not just in your head.
 
-## Planning
 
-Don't implement anything yet. Help me identify missing requirements and ambiguities.
 
 ## Testing
 

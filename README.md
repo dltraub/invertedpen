@@ -1,129 +1,96 @@
 # invertedpen
 
-`invertedpen` is a Python project for deriving, simulating, and controlling an
-inverted pendulum, starting with an energy-based cart-pole model.
+Simulation and control experiments for an inverted pendulum on a cart. The
+plant is derived from an energy description (Euler–Lagrange in SymPy) and
+simulated numerically with CasADi. The long-term goal is to test controllers
+(LQR, swing-up, MPC) in simulation before building and running the system on
+real hardware.
 
-## Getting started
+## Installation
 
-Use the project’s `invpen` conda environment, then install the repository in
-editable mode:
+Requires Python ≥ 3.11. The project uses the `invpen` conda environment:
 
 ```bash
 conda activate invpen
 python -m pip install -e ".[dev]"
 ```
 
-Editable installation makes the local `src/invertedpen` package available to
-both the console command and `python -m` while developing.
+Dependencies: `casadi`, `numpy`, `sympy`, `matplotlib` (`pytest` for dev).
 
-## Running the project
+## Usage
 
-The primary entry point is the installed console script:
-
-```bash
-invertedpen --help
-invertedpen smoke-test
-invertedpen simulate --steps 100 --dt 0.01
-```
-
-The equivalent module entry point is useful when selecting an interpreter
-explicitly or debugging:
+Both `invertedpen …` and `python -m invertedpen …` call the same CLI.
 
 ```bash
-python -m invertedpen --help
-python -m invertedpen smoke-test
-python -m invertedpen simulate --steps 100 --dt 0.01
+invertedpen smoke-test                       # check the install
+
+invertedpen simulate --steps 500 --dt 0.01 --initial-theta 0.1 --tag test
+invertedpen plot     [--tag test]            # plot a saved run (latest by default)
+invertedpen animate  [--tag test] [--camera fixed|follow] [--fps 30] [--speed 1.0]
 ```
 
-Both commands delegate to the same CLI implementation. Future simulation,
-plotting, and experiment commands should be added as CLI subcommands rather
-than as standalone source-file entry points.
+`simulate` options:
 
-The `simulate` command constructs the model and application, then runs a
-bounded deterministic loop. The loop uses explicit `INIT`, `BALANCE`, `STOP`,
-and `ERROR` states. The CLI is only responsible for parsing options and
-starting the application; orchestration belongs under `src/invertedpen/app/`.
+| Option | Meaning |
+|---|---|
+| `--steps`, `--dt` | number of steps and step size in s (default 100, 0.01) |
+| `--initial-state X TH XD THD` | full initial state |
+| `--initial-x`, `--initial-theta`, `--initial-x-dot`, `--initial-theta-dot` | set single components (override `--initial-state`) |
+| `--tag`, `--log-dir` | run name and output directory (default `artifacts/runs`) |
+| `--no-log` | don't save the run |
+| `--no-plot`, `--separate-windows` | skip plots, or one window per signal |
 
-The initial state can be supplied as four values in the project state order
-`[x, theta, x_dot, theta_dot]`:
+Each logged run is written to
+`artifacts/runs/<UTC timestamp>_<tag>_<id>/` with `trajectory.npz` (signals)
+and `metadata.json` (configuration, units, git commit, package versions,
+status). Failed runs are still saved, marked `incomplete`.
 
-```bash
-python -m invertedpen simulate \
-  --steps 100 \
-  --initial-state 0.0 0.1 0.0 0.0
-```
+## Conventions
 
-Alternatively, set only selected components; unspecified components remain
-zero:
-
-```bash
-python -m invertedpen simulate \
-  --steps 100 \
-  --initial-theta 0.1 \
-  --initial-x-dot 0.2
-```
-
-The individual options are `--initial-x`, `--initial-theta`,
-`--initial-x-dot`, and `--initial-theta-dot`. If both forms are used, the
-individual options override the corresponding values from `--initial-state`.
-
-Simulations log by default to a timestamped directory under
-`artifacts/runs/`. Each run contains a `trajectory.npz` file with named NumPy
-arrays and a `metadata.json` manifest containing the resolved configuration,
-signal units, random seeds, and Git/runtime provenance:
-
-```bash
-python -m invertedpen simulate --steps 100 --tag balance-test
-```
-
-Use `--log-dir` to select another output directory or `--no-log` for a
-non-persistent run. Completed logged simulations show four state plots by
-default in one figure with vertically stacked, shared-x subplots. Angles are
-shown in unwrapped degrees. Use `--separate-windows` for one window per signal,
-or `--no-plot` to suppress plotting. A control-input subplot is included when
-the saved controller is not `zero_input`. Logged input samples follow the
-zero-order-hold convention:
-`input[k]` is held over the interval from `time[k]` to `time[k+1]`; the final
-sample repeats the last held input.
-
-Previously saved runs can be plotted without starting a simulation. By default,
-`plot` selects the most recent run:
-
-```bash
-python -m invertedpen plot
-```
-
-Select a tag and log directory explicitly, and optionally use separate windows:
-
-```bash
-python -m invertedpen plot \
-  --tag balance-test \
-  --log-dir artifacts/runs \
-  --separate-windows
-```
-
+- State `x = [x, θ, ẋ, θ̇]`, generalized coordinates `q = [x, θ]`, input `u = [F]`
+- `θ = 0` is upright, positive θ is counter-clockwise, positive x is to the right
+- θ is wrapped to (−π, π] during simulation; plots show it unwrapped in degrees
+- Logged input is zero-order hold: `input[k]` acts over `[time[k], time[k+1])`
 
 ## Testing
 
 ```bash
-python -m pytest
+python -m pytest -q
 ```
+
+If `PYTHONPATH` points at a ROS installation, its pytest plugins break test
+collection. Run with it cleared:
+`env -u PYTHONPATH conda run -n invpen python -m pytest -q`.
 
 ## Project structure
 
-- `src/invertedpen/`: installable Python package.
-- `src/invertedpen/models/`: physical plant models and symbolic derivations.
-- `src/scripts/`: exploratory scripts, not public entry points.
-- `src/tools/`: supporting numerical tools.
-- `tests/`: automated model and CLI tests.
-- `docs/`: requirements and architecture decisions.
+```
+src/invertedpen/
+  cli.py                  argument parsing and wiring
+  app/                    simulation loop (RK4, state machine INIT → BALANCE → STOP / ERROR)
+  models/cartpole.py      energy-based cart-pole model, generic Euler–Lagrange derivation
+  simulation_logging.py   run logger and load_run()
+  plotting.py             offline state plots from saved runs
+  animate_pendulum.py     offline animation from saved runs
+tests/                    unit tests
+docs/                     requirements, architecture, decisions
+```
 
-## Conventions
-q = [x, theta]
-x_state = [x, theta, x_dot, theta_dot]
-theta = 0 means upright
-positive x is to the right
-positive theta is counter-clockwise
+`AGENTS.md` holds the full project spec and modeling approach.
 
-## Contributing
-Development conventions and contribution process.
+## Current state
+
+Working:
+- Frictionless cart-pole model with energy-based derivation
+- Fixed-step RK4 simulation with a zero-input controller
+- Run logging with provenance, plus plotting and animation of saved runs
+- Unit tests for model, application, logging, CLI, plotting and animation
+
+Not yet implemented:
+- Controllers: linearization about upright and discrete LQR come next, then
+  swing-up (iLQR), MPC and a state estimator. `src/control/` contains only
+  empty placeholders.
+- Config files: `src/invertedpen/config/params.yml` is empty; parameters are
+  hardcoded (m_cart = 1.0 kg, m_pend = 0.2 kg, l = 0.5 m).
+- Friction, actuator model, sensor noise and delay, separate integration step
+  from control period, hardware interface.
