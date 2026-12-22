@@ -67,3 +67,13 @@ def test_non_finite_command_is_rejected() -> None:
     simulator.reset(np.zeros(4))
     with pytest.raises(ValueError, match="finite"):
         simulator.step(np.array([np.nan]), 0.01)
+
+
+def test_unstable_simulation_raises_instead_of_resetting(tmp_path, monkeypatch) -> None:
+    # On its own, MuJoCo resets a diverging run to an upright pendulum at rest.
+    monkeypatch.chdir(tmp_path)  # MuJoCo writes its warning log here
+    simulator = MujocoSimulator(PARAMETERS)
+    simulator.reset(np.array([0.0, 0.1, 0.0, 0.0]))
+    with pytest.raises(RuntimeError, match="unstable"):
+        for _ in range(20):
+            simulator.step(np.array([1e8]), 0.01)

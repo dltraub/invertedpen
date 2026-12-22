@@ -18,6 +18,7 @@ def make_run(tmp_path, *, controller="zero_input"):
             "controller": controller,
             "simulation": {"dt": 0.01},
         },
+        signal_metadata={"input": {"unit": "m/s^2"}},
     )
     for step in range(3):
         logger.log(
@@ -56,7 +57,7 @@ def test_plot_run_adds_input_subplot_for_nonzero_controller(
     figures = plot_run(run_path)
 
     assert len(figures[0].axes) == 5
-    assert figures[0].axes[-1].get_ylabel() == "u (N)"
+    assert figures[0].axes[-1].get_ylabel() == "u (m/s^2)"
     plt.close("all")
 
 

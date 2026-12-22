@@ -19,7 +19,8 @@ STATE_SPECS = (
     ("theta_dot", "Pendulum angular velocity", "theta_dot (deg/s)", 3, False),
 )
 STATE_COLORS = ("tab:blue", "tab:orange", "tab:green", "tab:red")
-INPUT_SPEC = ("input", "Control input", "u (N)", "tab:purple")
+INPUT_TITLE = "Control input"
+INPUT_COLOR = "tab:purple"
 
 
 def _configuration_value(
@@ -51,6 +52,12 @@ def _figure_title(metadata: Mapping[str, Any]) -> str:
 
 def _controller_name(metadata: Mapping[str, Any]) -> str:
     return _configuration_value(_configuration(metadata), "controller")
+
+
+def _input_label(metadata: Mapping[str, Any]) -> str:
+    # Read from the run, because older runs logged a force in N.
+    unit = metadata.get("signals", {}).get("input", {}).get("unit", "unknown unit")
+    return f"u ({unit})"
 
 
 def _prepare_state(state: np.ndarray) -> np.ndarray:
@@ -98,6 +105,7 @@ def plot_run(
 
     state = _prepare_state(state)
     plot_input = _controller_name(metadata) != "zero_input"
+    input_label = _input_label(metadata)
     input_values = np.asarray(arrays["input"]).reshape(-1) if plot_input else None
     if input_values is not None and len(input_values) != len(time):
         raise ValueError("time and input signals must have the same number of samples")
@@ -122,10 +130,10 @@ def plot_run(
             figures.append(figure)
         if input_values is not None:
             figure, axis = plt.subplots(constrained_layout=True)
-            _add_series(axis, time, input_values, "u (N)", INPUT_SPEC[3])
-            axis.set_title(f"{INPUT_SPEC[1]}\n{_figure_title(metadata)}")
+            _add_series(axis, time, input_values, input_label, INPUT_COLOR)
+            axis.set_title(f"{INPUT_TITLE}\n{_figure_title(metadata)}")
             axis.set_xlabel("Time (s)")
-            axis.set_ylabel(INPUT_SPEC[2])
+            axis.set_ylabel(input_label)
             axis.grid(True)
             axis.legend()
             figures.append(figure)
@@ -154,11 +162,11 @@ def plot_run(
         if input_values is not None:
             handles.extend(
                 _add_series(
-                    axes_flat[-1], time, input_values, "u (N)", INPUT_SPEC[3]
+                    axes_flat[-1], time, input_values, input_label, INPUT_COLOR
                 )
             )
-            axes_flat[-1].set_title(INPUT_SPEC[1])
-            axes_flat[-1].set_ylabel(INPUT_SPEC[2])
+            axes_flat[-1].set_title(INPUT_TITLE)
+            axes_flat[-1].set_ylabel(input_label)
             axes_flat[-1].grid(True)
         axes_flat[-1].set_xlabel("Time (s)")
         labels = [handle.get_label() for handle in handles]

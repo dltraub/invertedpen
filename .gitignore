@@ -4,6 +4,7 @@ brainstorm.md
 
 # Project specific
 artifacts/runs
+MUJOCO_LOG.TXT
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

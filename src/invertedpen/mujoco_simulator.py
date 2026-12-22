@@ -10,6 +10,11 @@ import numpy as np
 from .models.cartpole import CartPoleParameters
 
 MODEL_PATH = Path(__file__).parent / "models" / "cartpole.xml"
+INSTABILITY_WARNINGS = (
+    mujoco.mjtWarning.mjWARN_BADQPOS,
+    mujoco.mjtWarning.mjWARN_BADQVEL,
+    mujoco.mjtWarning.mjWARN_BADQACC,
+)
 
 
 class MujocoSimulator:
@@ -47,7 +52,16 @@ class MujocoSimulator:
             self._target_speed += command * timestep
             self.data.ctrl[0] = self._target_speed
             mujoco.mj_step(self.model, self.data)
+            self._check_stability()
         return self._read_state()
+
+    def _check_stability(self) -> None:
+        # When a run diverges, MuJoCo only warns and resets to an upright pendulum
+        # at rest, which would look like perfect balancing.
+        if any(self.data.warning[kind].number for kind in INSTABILITY_WARNINGS):
+            raise RuntimeError(
+                "MuJoCo simulation became unstable; check the controller's signs and gains"
+            )
 
     def _read_state(self) -> np.ndarray:
         state = np.concatenate([self.data.qpos, self.data.qvel])
