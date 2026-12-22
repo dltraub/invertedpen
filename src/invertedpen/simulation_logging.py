@@ -90,6 +90,10 @@ class SimulationLogger:
     def run_path(self) -> Path | None:
         return self._run_path
 
+    @property
+    def has_samples(self) -> bool:
+        return bool(self._samples)
+
     def log(self, step: int, **signals: Any) -> None:
         """Buffer one sample, rejecting missing or inconsistent signals."""
         if step < 0:

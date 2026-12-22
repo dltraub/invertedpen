@@ -14,6 +14,7 @@ from .app import SimulationApplication, SimulationConfig
 from .models.cartpole import CartPoleModel, CartPoleParameters
 from . import plotting
 from .simulation_logging import SimulationLogger
+from .simulators import EquationSimulator
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -205,7 +206,7 @@ def _run_simulation(args: argparse.Namespace) -> int:
             },
         )
     application = SimulationApplication(
-        model,
+        EquationSimulator(model),
         SimulationConfig(
             initial_state=_build_initial_state(args),
             steps=args.steps,
