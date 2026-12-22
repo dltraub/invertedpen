@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 dependencies = [
     "casadi",
     "matplotlib",
+    "mujoco>=4.2",
     "numpy",
     "sympy",
 ]
@@ -23,6 +24,9 @@ invertedpen = "invertedpen.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+invertedpen = ["models/*.xml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
