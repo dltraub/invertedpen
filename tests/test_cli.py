@@ -3,7 +3,9 @@ import subprocess
 import sys
 
 import numpy as np
-from invertedpen.simulation_logging import SimulationLogger
+import pytest
+
+from invertedpen.simulation_logging import SimulationLogger, load_run
 
 from invertedpen.cli import _build_initial_state, main
 
@@ -240,7 +242,22 @@ def test_cli_plot_selects_run_by_tag_and_forwards_window_option(
 
 
 def test_cli_plot_reports_missing_run(tmp_path) -> None:
-    import pytest
-
     with pytest.raises(FileNotFoundError, match="no simulation runs found"):
         main(["plot", "--log-dir", str(tmp_path)])
+
+
+@pytest.mark.parametrize("plant", ["equations", "mujoco"])
+def test_simulate_runs_and_logs_each_plant(tmp_path, plant) -> None:
+    arguments = ["simulate", "--plant", plant, "--steps", "3", "--initial-theta", "0.1"]
+    assert main([*arguments, "--log-dir", str(tmp_path), "--no-plot"]) == 0
+
+    metadata, arrays = load_run(next(tmp_path.iterdir()))
+    assert metadata["configuration"]["plant"] == plant
+    assert metadata["configuration"]["parameters"]["pendulum_length"] == 0.5
+    assert arrays["state"].shape == (4, 4)
+
+
+def test_view_requires_mujoco(capsys) -> None:
+    with pytest.raises(SystemExit):
+        main(["simulate", "--view", "--no-log"])
+    assert "--plant mujoco" in capsys.readouterr().err

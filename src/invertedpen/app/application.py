@@ -40,6 +40,7 @@ class SimulationApplication:
         config: SimulationConfig,
         controller: Controller | None = None,
         logger: SimulationLogger | None = None,
+        on_step: Callable[[], None] | None = None,
     ) -> None:
         self.simulator = simulator
         self.config = config
@@ -56,6 +57,7 @@ class SimulationApplication:
         self.state = ApplicationState.INIT
         self.trajectory: list[np.ndarray] = []
         self.logger = logger
+        self.on_step = on_step
 
     def transition_to(self, target: ApplicationState) -> None:
         allowed = {
@@ -97,6 +99,8 @@ class SimulationApplication:
                 previous_control = control
                 self.current_state = self.simulator.step(control, self.config.dt)
                 self.trajectory.append(self.current_state.copy())
+                if self.on_step is not None:
+                    self.on_step()
             self.transition_to(ApplicationState.STOP)
             if self.logger is not None:
                 self.logger.finalize()

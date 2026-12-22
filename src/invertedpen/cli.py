@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections.abc import Sequence
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -13,8 +14,9 @@ from . import __version__
 from .app import SimulationApplication, SimulationConfig
 from .models.cartpole import CartPoleModel, CartPoleParameters
 from . import plotting
+from .mujoco_simulator import MujocoSimulator
 from .simulation_logging import SimulationLogger
-from .simulators import EquationSimulator
+from .simulators import EquationSimulator, Simulator
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -37,6 +39,17 @@ def _build_parser() -> argparse.ArgumentParser:
     simulate = subparsers.add_parser(
         "simulate",
         help="run a bounded deterministic cart-pole simulation",
+    )
+    simulate.add_argument(
+        "--plant",
+        choices=("equations", "mujoco"),
+        default="equations",
+        help="simulate with the derived equations or with MuJoCo",
+    )
+    simulate.add_argument(
+        "--view",
+        action="store_true",
+        help="show the run live in the MuJoCo viewer (needs --plant mujoco)",
     )
     simulate.add_argument("--steps", type=int, default=100)
     simulate.add_argument("--dt", type=float, default=0.01)
@@ -158,6 +171,12 @@ def _make_default_model() -> CartPoleModel:
     )
 
 
+def _make_simulator(plant: str, model: CartPoleModel) -> Simulator:
+    if plant == "mujoco":
+        return MujocoSimulator(model.parameters)
+    return EquationSimulator(model)
+
+
 def _build_initial_state(args: argparse.Namespace) -> np.ndarray:
     """Build the initial state, applying individual options as overrides."""
 
@@ -189,6 +208,7 @@ def _run_simulation(args: argparse.Namespace) -> int:
             tag=args.tag,
             metadata={
                 "model": "cartpole",
+                "plant": args.plant,
                 "controller": "zero_input",
                 "parameters": vars(model.parameters),
                 "simulation": {"dt": args.dt, "steps": args.steps},
@@ -205,16 +225,24 @@ def _run_simulation(args: argparse.Namespace) -> int:
                 "energy.total": {"unit": "J", "description": "total mechanical energy"},
             },
         )
-    application = SimulationApplication(
-        EquationSimulator(model),
-        SimulationConfig(
-            initial_state=_build_initial_state(args),
-            steps=args.steps,
-            dt=args.dt,
-        ),
-        logger=logger,
-    )
-    trajectory = application.run()
+    simulator = _make_simulator(args.plant, model)
+    view = nullcontext()
+    if args.view:
+        # Imported here because it needs a display.
+        from .viewer import live_view
+
+        view = live_view(simulator, args.dt)
+    with view as on_step:
+        trajectory = SimulationApplication(
+            simulator,
+            SimulationConfig(
+                initial_state=_build_initial_state(args),
+                steps=args.steps,
+                dt=args.dt,
+            ),
+            logger=logger,
+            on_step=on_step,
+        ).run()
     print(
         f"simulation complete; steps={args.steps}, dt={args.dt:g}, "
         f"final_state={trajectory[-1]}"
@@ -234,6 +262,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "smoke-test":
         return _run_smoke_test()
     if args.command == "simulate":
+        if args.view and args.plant != "mujoco":
+            parser.error("--view needs --plant mujoco")
         return _run_simulation(args)
     if args.command == "animate":
         return _run_animation(args)
