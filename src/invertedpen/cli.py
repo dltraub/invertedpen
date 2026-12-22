@@ -141,13 +141,7 @@ def _run_plot(args: argparse.Namespace) -> int:
 
 
 def _run_smoke_test() -> int:
-    model = CartPoleModel(
-        CartPoleParameters(
-            cart_mass=1.0,
-            pendulum_mass=0.2,
-            pendulum_length=0.5,
-        )
-    )
+    model = _make_default_model()
     derivative = model.dynamics([0.0, 0.0, 0.0, 0.0], [0.0])
     print(f"cart-pole ready; upright derivative={derivative}")
     return 0
@@ -155,7 +149,7 @@ def _run_smoke_test() -> int:
 
 def _make_default_model() -> CartPoleModel:
     return CartPoleModel(
-        CartPoleParameters(
+        CartPoleParameters.uniform_rod(
             cart_mass=1.0,
             pendulum_mass=0.2,
             pendulum_length=0.5,
@@ -205,7 +199,7 @@ def _run_simulation(args: argparse.Namespace) -> int:
                     "unit": "SI",
                     "description": "[x, theta, x_dot, theta_dot]",
                 },
-                "input": {"unit": "N", "description": "ideal horizontal force"},
+                "input": {"unit": "m/s^2", "description": "cart acceleration"},
                 "output": {"unit": "SI", "description": "ideal plant output"},
                 "energy.total": {"unit": "J", "description": "total mechanical energy"},
             },

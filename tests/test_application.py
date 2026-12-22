@@ -11,7 +11,7 @@ from invertedpen.models.cartpole import CartPoleModel, CartPoleParameters
 
 
 def make_application(steps: int = 2) -> SimulationApplication:
-    model = CartPoleModel(CartPoleParameters(1.0, 0.2, 0.5))
+    model = CartPoleModel(CartPoleParameters.uniform_rod(1.0, 0.2, 0.5))
     return SimulationApplication(model, SimulationConfig(steps=steps))
 
 
@@ -34,7 +34,7 @@ def test_run_is_bounded_by_configured_step_count() -> None:
 
 
 def test_initial_and_recorded_states_use_normalized_theta() -> None:
-    model = CartPoleModel(CartPoleParameters(1.0, 0.2, 0.5))
+    model = CartPoleModel(CartPoleParameters.uniform_rod(1.0, 0.2, 0.5))
     application = SimulationApplication(
         model,
         SimulationConfig(initial_state=np.array([0.0, 3 * np.pi, 0.0, 0.0]), steps=1),

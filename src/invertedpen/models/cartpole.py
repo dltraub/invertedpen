@@ -1,30 +1,63 @@
-"""Energy-based cart-pole model and symbolic equation derivation."""
+"""Cart-pole model with equations generated from its energy description."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
 
+import casadi as ca
 import numpy as np
 import sympy as sp
-import numpy as np
-import casadi as ca
 
 
 @dataclass(frozen=True)
 class CartPoleParameters:
-    """Physical parameters for the ideal, undamped cart-pole."""
+    """Physical parameters of a frictionless cart-pole.
+
+    ``pendulum_length`` is the full length and only used for drawing.
+    ``com_distance`` runs from the hinge to the pendulum's center of mass, and
+    ``inertia`` is taken about that center of mass (0 for a point mass).
+    """
 
     cart_mass: float
     pendulum_mass: float
     pendulum_length: float
+    com_distance: float
+    inertia: float
     gravity: float = 9.81
 
     def __post_init__(self) -> None:
-        for name in ("cart_mass", "pendulum_mass", "pendulum_length", "gravity"):
+        for name in (
+            "cart_mass",
+            "pendulum_mass",
+            "pendulum_length",
+            "com_distance",
+            "gravity",
+        ):
             value = getattr(self, name)
             if value <= 0:
                 raise ValueError(f"{name} must be positive, got {value!r}")
+        if self.inertia < 0:
+            raise ValueError(f"inertia must not be negative, got {self.inertia!r}")
+
+    @classmethod
+    def uniform_rod(
+        cls,
+        cart_mass: float,
+        pendulum_mass: float,
+        pendulum_length: float,
+        gravity: float = 9.81,
+    ) -> CartPoleParameters:
+        """Return parameters for a uniform rod hinged at its end."""
+
+        return cls(
+            cart_mass=cart_mass,
+            pendulum_mass=pendulum_mass,
+            pendulum_length=pendulum_length,
+            com_distance=pendulum_length / 2,
+            inertia=pendulum_mass * pendulum_length**2 / 12,
+            gravity=gravity,
+        )
 
 
 def derive_euler_lagrange(
@@ -65,10 +98,13 @@ def derive_euler_lagrange(
 
 
 class CartPoleModel:
-    """Continuous-time ideal cart-pole with a horizontal force input.
+    """Continuous-time cart-pole with cart acceleration as input.
 
-    State ordering is ``[x, theta, x_dot, theta_dot]``.  The angle is zero
-    when the pendulum is upright and positive counter-clockwise.
+    State ordering is ``[x, theta, x_dot, theta_dot]``. The angle is zero when
+    the pendulum is upright and positive clockwise, so a positive angle leans
+    toward positive ``x``.
+
+    Only the energies, dissipation and generalized forces are written by hand.
     """
 
     state_size = 4
@@ -77,85 +113,76 @@ class CartPoleModel:
 
     def __init__(self, parameters: CartPoleParameters) -> None:
         self.parameters = parameters
-        self.q = sp.Matrix(sp.symbols("x theta"))
-        self.q_dot = sp.Matrix(sp.symbols("x_dot theta_dot"))
-        self.q_ddot = sp.Matrix(sp.symbols("x_ddot theta_ddot"))
-        self.force = sp.Symbol("force")
+        q = sp.Matrix(sp.symbols("x theta"))
+        q_dot = sp.Matrix(sp.symbols("x_dot theta_dot"))
+        q_ddot = sp.Matrix(sp.symbols("x_ddot theta_ddot"))
+        force = sp.Symbol("force")
 
-        m_cart = sp.Float(parameters.cart_mass)
-        m_pendulum = sp.Float(parameters.pendulum_mass)
-        length = sp.Float(parameters.pendulum_length)
-        gravity = sp.Float(parameters.gravity)
-        x, theta = self.q
-        x_dot, theta_dot = self.q_dot
+        m_cart = parameters.cart_mass
+        m_pendulum = parameters.pendulum_mass
+        length = parameters.com_distance
+        _, theta = q
+        x_dot, theta_dot = q_dot
+        x_ddot, theta_ddot = q_ddot
 
-        self.kinetic_energy = sp.expand(
-            sp.Rational(1, 2) * (m_cart + m_pendulum) * x_dot**2
+        kinetic_energy = (
+            (m_cart + m_pendulum) * x_dot**2 / 2
             + m_pendulum * length * sp.cos(theta) * x_dot * theta_dot
-            + sp.Rational(1, 2) * m_pendulum * length**2 * theta_dot**2
+            + (m_pendulum * length**2 + parameters.inertia) * theta_dot**2 / 2
         )
-        self.potential_energy = m_pendulum * gravity * length * sp.cos(theta)
-        self.dissipation = sp.Integer(0)
-        self.generalized_forces = sp.Matrix([self.force, 0])
-        self.euler_lagrange_equations = derive_euler_lagrange(
-            self.kinetic_energy,
-            self.potential_energy,
-            self.dissipation,
-            self.generalized_forces,
-            self.q,
-            self.q_dot,
-            self.q_ddot,
+        potential_energy = m_pendulum * parameters.gravity * length * sp.cos(theta)
+        dissipation = sp.Integer(0)
+        generalized_forces = sp.Matrix([force, 0])
+
+        residuals = derive_euler_lagrange(
+            kinetic_energy,
+            potential_energy,
+            dissipation,
+            generalized_forces,
+            q,
+            q_dot,
+            q_ddot,
         )
+        # The cart acceleration is the input, so solve for what it causes: the
+        # pendulum acceleration, and the cart force needed to produce it.
+        solution = sp.solve(list(residuals), [force, theta_ddot], dict=True)[0]
 
-        self._build_casadi_functions(parameters)
-
-    def _build_casadi_functions(self, parameters: CartPoleParameters) -> None:
         state = ca.SX.sym("state", self.state_size)
-        control = ca.SX.sym("force", self.input_size)
-        x, theta, x_dot, theta_dot = [state[i] for i in range(self.state_size)]
-        force = control[0]
-        mass = parameters.cart_mass + parameters.pendulum_mass
-        pendulum_mass = parameters.pendulum_mass
-        length = parameters.pendulum_length
-        gravity = parameters.gravity
-        cos_theta = ca.cos(theta)
-        sin_theta = ca.sin(theta)
-        determinant = pendulum_mass * length**2 * (
-            parameters.cart_mass + pendulum_mass * sin_theta**2
-        )
-        rhs_x = force + pendulum_mass * length * sin_theta * theta_dot**2
-        rhs_theta = pendulum_mass * gravity * length * sin_theta
-        x_ddot = (
-            pendulum_mass * length**2 * rhs_x
-            - pendulum_mass * length * cos_theta * rhs_theta
-        ) / determinant
-        theta_ddot = (
-            mass * rhs_theta - pendulum_mass * length * cos_theta * rhs_x
-        ) / determinant
+        accel = ca.SX.sym("accel", self.input_size)
+
+        def to_casadi(expression: sp.Expr) -> ca.SX:
+            function = sp.lambdify(
+                [*q, *q_dot, x_ddot],
+                expression,
+                modules=[{"sin": ca.sin, "cos": ca.cos}, "math"],
+            )
+            return function(*ca.vertsplit(state), accel)
+
         self._dynamics = ca.Function(
             "cartpole_dynamics",
-            [state, control],
-            [ca.vertcat(x_dot, theta_dot, x_ddot, theta_ddot)],
+            [state, accel],
+            [ca.vertcat(state[2], state[3], accel, to_casadi(solution[theta_ddot]))],
+        )
+        self._force = ca.Function(
+            "cartpole_force", [state, accel], [to_casadi(solution[force])]
+        )
+        self._energy = ca.Function(
+            "cartpole_energy", [state], [to_casadi(kinetic_energy + potential_energy)]
         )
         self._output = ca.Function("cartpole_output", [state], [state])
-        self._energy = ca.Function(
-            "cartpole_energy",
-            [state],
-            [
-                0.5 * mass * x_dot**2
-                + pendulum_mass * length * cos_theta * x_dot * theta_dot
-                + 0.5 * pendulum_mass * length**2 * theta_dot**2
-                + pendulum_mass * gravity * length * cos_theta
-            ],
-        )
 
-    def dynamics(self, state: Any, control: Any) -> Any:
-        """Evaluate ``xdot = f(x, u, p)``."""
+    def dynamics(self, state: Any, accel: Any) -> Any:
+        """Return the state derivative for a cart acceleration in m/s^2."""
 
-        return self._dynamics(state, control)
+        return self._dynamics(state, accel)
+
+    def force(self, state: Any, accel: Any) -> Any:
+        """Return the horizontal cart force in N that produces ``accel``."""
+
+        return self._force(state, accel)
 
     def normalize_state(self, state: Any) -> np.ndarray:
-        """Wrap the pendulum angle into the interval ``(-pi, pi]``."""
+        """Wrap the pendulum angle into the interval ``[-pi, pi)``."""
 
         normalized = np.asarray(state, dtype=float).copy()
         normalized[1] = (normalized[1] + np.pi) % (2 * np.pi) - np.pi

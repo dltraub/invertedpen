@@ -86,3 +86,17 @@ def test_save_rejects_unknown_format() -> None:
     with pytest.raises(ValueError, match="must end"):
         save(animation, "animation.webm")
     plt.close(animation._fig)
+
+
+def test_positive_angle_is_drawn_leaning_right() -> None:
+    states = np.zeros((2, 4))
+    states[:, 1] = 0.3
+    animation = animate([0.0, 1.0], states, 0.5)
+    animation._func(0)
+    bob = next(
+        patch
+        for patch in animation._fig.axes[0].patches
+        if isinstance(patch, matplotlib.patches.Circle)
+    )
+    assert bob.center[0] == pytest.approx(0.5 * np.sin(0.3))
+    plt.close(animation._fig)

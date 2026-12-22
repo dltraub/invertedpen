@@ -1,9 +1,7 @@
 """Matplotlib animation of logged cart-pole trajectories.
 
-The angle convention is ``theta = 0`` for an upright pendulum and positive
-angles counter-clockwise.  ``PENDULUM_X_SIGN`` is the single convention
-constant used by the drawing code, making it easy to adapt the visualization
-if a logged model uses the opposite horizontal sign.
+The angle is zero when the pendulum is upright and positive clockwise, so a
+positive angle leans toward positive ``x``.
 """
 
 from __future__ import annotations
@@ -21,7 +19,6 @@ from matplotlib.patches import Circle, Rectangle
 from matplotlib.lines import Line2D
 from matplotlib.widgets import Button
 
-PENDULUM_X_SIGN = -1.0
 
 
 def _validate_inputs(t: np.ndarray, X: np.ndarray, L: float) -> None:
@@ -133,7 +130,7 @@ def animate(
 
     def positions(index: int) -> tuple[float, float, float]:
         x, theta = frame_states[index, :2]
-        return x, x + PENDULUM_X_SIGN * L * np.sin(theta), L * np.cos(theta)
+        return x, x + L * np.sin(theta), L * np.cos(theta)
 
     def update_ticks(center: float) -> None:
         spacing = max(0.1, follow_width / 10)
