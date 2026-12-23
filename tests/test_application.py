@@ -116,3 +116,25 @@ def test_failure_on_first_step_reports_the_real_error(tmp_path) -> None:
 
     with pytest.raises(ValueError, match="controller output must be finite"):
         application.run()
+
+
+@pytest.mark.parametrize(("command", "applied"), [(50.0, 10.0), (-50.0, -10.0)])
+def test_acceleration_is_clipped_before_it_is_applied(command, applied) -> None:
+    simulator = EquationSimulator(
+        CartPoleModel(CartPoleParameters.uniform_rod(1.0, 0.2, 0.5))
+    )
+    application = SimulationApplication(
+        simulator,
+        SimulationConfig(steps=1, dt=0.01, max_accel=10.0),
+        lambda _state: np.array([command]),
+    )
+
+    trajectory = application.run()
+
+    assert trajectory[-1, 2] == pytest.approx(applied * 0.01)
+
+
+@pytest.mark.parametrize("max_accel", [0.0, -1.0, float("nan")])
+def test_non_positive_acceleration_limit_is_rejected(max_accel) -> None:
+    with pytest.raises(ValueError, match="max_accel"):
+        SimulationConfig(max_accel=max_accel)

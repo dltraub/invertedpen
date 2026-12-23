@@ -5,7 +5,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from invertedpen.plotting import plot_run
+from invertedpen.plotting import plot_comparison, plot_run
 from invertedpen.simulation_logging import SimulationLogger
 
 
@@ -69,4 +69,20 @@ def test_plot_run_can_use_separate_windows(tmp_path, monkeypatch) -> None:
 
     assert len(figures) == 4
     assert [figure.axes[0].get_xlabel() for figure in figures] == ["Time (s)"] * 4
+    plt.close("all")
+
+
+def test_plot_comparison_overlays_every_run_on_shared_axes(
+    tmp_path, monkeypatch
+) -> None:
+    run_paths = [make_run(tmp_path, controller="lqr") for _ in range(2)]
+    monkeypatch.setattr(plt, "show", lambda: None)
+
+    figure = plot_comparison(run_paths)
+
+    assert len(figure.axes) == 5
+    assert all(len(axis.lines) == 2 for axis in figure.axes)
+    assert figure.axes[1].get_ylabel() == "theta (deg)"
+    labels = [text.get_text() for text in figure.legends[0].get_texts()]
+    assert len(set(labels)) == 2
     plt.close("all")

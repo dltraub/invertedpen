@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.figure import Figure
 
+from .comparison import weights_label
 from .simulation_logging import load_run
 
 STATE_SPECS = (
@@ -176,3 +177,33 @@ def plot_run(
 
     plt.show()
     return figures
+
+
+def plot_comparison(run_paths: Sequence[str | Path]) -> Figure:
+    """Overlay the states and input of several runs, numbered as in the table."""
+    figure, axes = plt.subplots(
+        len(STATE_SPECS) + 1, 1, sharex=True, constrained_layout=True
+    )
+    input_labels: list[str] = []
+    for number, run_path in enumerate(run_paths, start=1):
+        metadata, arrays = load_run(run_path)
+        time, state = arrays["time"], _prepare_state(arrays["state"])
+        label = f"{number}: {metadata['tag']}, {weights_label(metadata)}"
+        color = f"C{number - 1}"
+        for axis, (_, _, _, index, _) in zip(axes, STATE_SPECS):
+            axis.plot(time, state[:, index], color=color, label=label)
+        if "input" in arrays:
+            axes[-1].plot(time, arrays["input"].reshape(-1), color=color)
+            if _input_label(metadata) not in input_labels:
+                input_labels.append(_input_label(metadata))
+    for axis, (_, title, axis_label, _, _) in zip(axes, STATE_SPECS):
+        axis.set_title(title)
+        axis.set_ylabel(axis_label)
+    axes[-1].set_title(INPUT_TITLE)
+    axes[-1].set_ylabel(" / ".join(input_labels))
+    axes[-1].set_xlabel("Time (s)")
+    for axis in axes:
+        axis.grid(True)
+    figure.legend(*axes[0].get_legend_handles_labels(), loc="outside lower center")
+    plt.show()
+    return figure
