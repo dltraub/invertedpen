@@ -23,8 +23,32 @@ MuJoCo along the way.
 - All controllers share one interface: measurements in, cart acceleration out (suits a
   stepper).
 
+## LQR weights
+
+Initial guesses, from Bryson's rule (the `--q` and `--r` defaults are now the last tuning
+below):
+`weight = 1 / (acceptable max)^2`, in SI units and radians.
+
+| Signal | Acceptable max | Weight |
+|---|---|---|
+| x | 0.25 m | 16 |
+| theta | 10° = 0.1745 rad | 32.8 |
+| x_dot | 0.5 m/s | 4 |
+| theta_dot | 4π = 12.57 rad/s | 0.00633 |
+| input (R) | 10 m/s² | 0.01 |
+
+The maxima are preferences, not limits: LQR does not enforce them.
+
+I tuned this for bettler settling time and lower inputs to [50.0, 35.0, 4.0, 0.01], [0.1]
+Even lower settling time and max input was reached with [7, 0, 0, 0] [0.01]
+
 ## Hardware ideas
 
 - NEMA17 stepper, TMC2209 driver, GT2 belt, linear rail; AS5600 or ~600 PPR encoder.
 - PC runs the controller, Arduino handles I/O over USB.
 - Needs end stops, software limits and a kill switch.
+
+
+
+## For me
+- which mpc framework to use: ca.opti, acados, or python_control?

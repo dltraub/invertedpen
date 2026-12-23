@@ -23,12 +23,15 @@ class SimulationConfig:
     )
     dt: float = 0.01
     steps: int = 100
+    max_accel: float = float("inf")
 
     def __post_init__(self) -> None:
         if self.dt <= 0:
             raise ValueError(f"dt must be positive, got {self.dt!r}")
         if self.steps < 0:
             raise ValueError(f"steps must be non-negative, got {self.steps!r}")
+        if not self.max_accel > 0:
+            raise ValueError(f"max_accel must be positive, got {self.max_accel!r}")
 
 
 class SimulationApplication:
@@ -94,6 +97,10 @@ class SimulationApplication:
                 ).reshape(self.simulator.input_size)
                 if not np.all(np.isfinite(control)):
                     raise ValueError(f"controller output must be finite, got {control}")
+                # The motor limit applies to every controller, so it lives here.
+                control = np.clip(
+                    control, -self.config.max_accel, self.config.max_accel
+                )
                 if self.logger is not None:
                     self._log_sample(step, control)
                 previous_control = control

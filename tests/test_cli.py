@@ -261,3 +261,107 @@ def test_view_requires_mujoco(capsys) -> None:
     with pytest.raises(SystemExit):
         main(["simulate", "--view", "--no-log"])
     assert "--plant mujoco" in capsys.readouterr().err
+
+
+def _simulate(root, *options: str) -> dict:
+    before = set(root.iterdir())
+    arguments = ["simulate", "--steps", "3", "--initial-theta", "0.1", "--no-plot"]
+    assert main([*arguments, "--log-dir", str(root), *options]) == 0
+    (run_path,) = set(root.iterdir()) - before
+    return load_run(run_path)[0]["configuration"]
+
+
+def test_simulate_logs_default_lqr_weights_and_gain(tmp_path) -> None:
+    lqr = _simulate(tmp_path)["lqr"]
+
+    assert lqr["Q"] == [7.0, 0.0, 0.0, 0.0]
+    assert lqr["R"] == 0.01
+    assert np.shape(lqr["K"]) == (4,)
+
+
+def test_simulate_weight_options_change_the_controller(tmp_path) -> None:
+    default = _simulate(tmp_path)["lqr"]
+    tuned = _simulate(tmp_path, "--q", "50", "6", "2", "1", "--r", "0.5")["lqr"]
+
+    assert tuned["Q"] == [50.0, 6.0, 2.0, 1.0]
+    assert tuned["R"] == 0.5
+    assert not np.allclose(tuned["K"], default["K"])
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        (["--q", "5", "-1", "1", "0"], "--q"),
+        (["--q", "nan", "5", "1", "0"], "--q"),
+        (["--q", "0", "5", "1", "0"], "--q"),
+        (["--r", "0"], "--r"),
+        (["--r", "inf"], "--r"),
+    ],
+)
+def test_simulate_rejects_invalid_weights(options, message, capsys) -> None:
+    with pytest.raises(SystemExit):
+        main(["simulate", "--steps", "1", "--no-log", *options])
+    assert f"error: {message}" in capsys.readouterr().err
+
+
+def test_compare_prints_the_last_runs_oldest_first(tmp_path, capsys) -> None:
+    for weight in ("7", "8", "9"):
+        _simulate(tmp_path, "--q", weight, "5", "1", "0")
+    capsys.readouterr()
+
+    arguments = ["compare", "--last", "2", "--no-plot"]
+    assert main([*arguments, "--log-dir", str(tmp_path)]) == 0
+
+    output = capsys.readouterr().out
+    assert "7, 5, 1, 0" not in output
+    assert output.index("8, 5, 1, 0") < output.index("9, 5, 1, 0")
+
+
+def test_compare_filters_by_tag(tmp_path, capsys) -> None:
+    _simulate(tmp_path, "--tag", "keep", "--r", "2")
+    _simulate(tmp_path, "--tag", "skip", "--r", "3")
+    capsys.readouterr()
+
+    arguments = ["compare", "--tag", "keep", "--no-plot"]
+    assert main([*arguments, "--log-dir", str(tmp_path)]) == 0
+
+    output = capsys.readouterr().out
+    assert "keep" in output
+    assert "skip" not in output
+
+
+def test_compare_plots_the_selected_runs(tmp_path, monkeypatch) -> None:
+    from invertedpen import plotting
+
+    _simulate(tmp_path)
+    _simulate(tmp_path)
+    calls = []
+    monkeypatch.setattr(plotting, "plot_comparison", calls.append)
+
+    assert main(["compare", "--log-dir", str(tmp_path)]) == 0
+
+    assert set(calls[0]) == set(tmp_path.iterdir())
+
+
+def test_compare_rejects_a_non_positive_count(capsys) -> None:
+    with pytest.raises(SystemExit):
+        main(["compare", "--last", "0"])
+    assert "error: --last" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("options", "limit"), [([], 10.0), (["--max-accel", "3"], 3.0)]
+)
+def test_simulate_clips_and_logs_the_acceleration(tmp_path, options, limit) -> None:
+    arguments = ["simulate", "--steps", "3", "--initial-theta", "0.5", "--no-plot"]
+    assert main([*arguments, "--log-dir", str(tmp_path), *options]) == 0
+
+    metadata, arrays = load_run(next(tmp_path.iterdir()))
+    assert np.abs(arrays["input"]).max() == limit
+    assert metadata["configuration"]["simulation"]["max_accel"] == limit
+
+
+def test_simulate_rejects_invalid_acceleration_limit(capsys) -> None:
+    with pytest.raises(SystemExit):
+        main(["simulate", "--no-log", "--max-accel", "0"])
+    assert "error: --max-accel" in capsys.readouterr().err

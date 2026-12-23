@@ -12,11 +12,13 @@ import numpy as np
 
 from . import __version__
 from .app import SimulationApplication, SimulationConfig
+from .comparison import comparison_table
 from .models.cartpole import CartPoleModel, CartPoleParameters
 from . import plotting
 from .mujoco_simulator import MujocoSimulator
 from .simulation_logging import SimulationLogger
 from .simulators import EquationSimulator, Simulator
+from .control.LQR import LQR
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -83,6 +85,24 @@ def _build_parser() -> argparse.ArgumentParser:
     simulate.add_argument(
         "--initial-theta-dot", type=float, help="set initial pendulum angular velocity"
     )
+    simulate.add_argument(
+        "--max-accel",
+        type=float,
+        default=10.0,
+        help="clip the cart acceleration to +/- this, in m/s^2 (default: 10)",
+    )
+    # How the default weights were chosen: see "LQR weights" in NOTES.md.
+    simulate.add_argument(
+        "--q",
+        nargs=4,
+        type=float,
+        default=[7.0, 0.0, 0.0, 0.0],
+        metavar=("X", "THETA", "X_DOT", "THETA_DOT"),
+        help="LQR state weights, the diagonal of Q (default: 7 0 0 0)",
+    )
+    simulate.add_argument(
+        "--r", type=float, default=0.01, help="LQR input weight (default: 0.01)"
+    )
     animate = subparsers.add_parser("animate", help="animate a persisted simulation run")
     animate.add_argument("--tag", help="run tag; defaults to the most recent run")
     animate.add_argument("--log-dir", default="artifacts/runs")
@@ -100,10 +120,24 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="show each plotted signal in its own window",
     )
+    compare = subparsers.add_parser(
+        "compare",
+        help="tabulate and overlay the most recent simulation runs",
+    )
+    compare.add_argument(
+        "--last", type=int, default=3, help="number of runs to compare (default: 3)"
+    )
+    compare.add_argument("--tag", help="only compare runs with this tag")
+    compare.add_argument("--log-dir", default="artifacts/runs")
+    compare.add_argument(
+        "--no-plot", action="store_true", help="only print the table"
+    )
     return parser
 
 
-def _find_run(log_dir: str | Path, tag: str | None) -> Path:
+def _find_runs(log_dir: str | Path, tag: str | None) -> list[Path]:
+    """Return the matching runs, oldest first."""
+
     candidates = []
     for path in Path(log_dir).iterdir():
         if not path.is_dir() or not (path / "metadata.json").is_file():
@@ -120,7 +154,11 @@ def _find_run(log_dir: str | Path, tag: str | None) -> Path:
     if not candidates:
         description = f" with tag {tag!r}" if tag is not None else ""
         raise FileNotFoundError(f"no simulation runs found{description} in {log_dir}")
-    return max(candidates, key=lambda path: path.stat().st_mtime)
+    return sorted(candidates, key=lambda path: path.stat().st_mtime)
+
+
+def _find_run(log_dir: str | Path, tag: str | None) -> Path:
+    return _find_runs(log_dir, tag)[-1]
 
 
 def _run_animation(args: argparse.Namespace) -> int:
@@ -151,6 +189,14 @@ def _run_plot(args: argparse.Namespace) -> int:
     run_path = _find_run(args.log_dir, args.tag)
     plotting.plot_run(run_path, separate_windows=args.separate_windows)
     print(f"plotted run={run_path}")
+    return 0
+
+
+def _run_compare(args: argparse.Namespace) -> int:
+    run_paths = _find_runs(args.log_dir, args.tag)[-args.last :]
+    print(comparison_table(run_paths))
+    if not args.no_plot:
+        plotting.plot_comparison(run_paths)
     return 0
 
 
@@ -201,6 +247,14 @@ def _build_initial_state(args: argparse.Namespace) -> np.ndarray:
 
 def _run_simulation(args: argparse.Namespace) -> int:
     model = _make_default_model()
+    LQR_controller = LQR(
+        model=model,
+        x_op=np.zeros(4),
+        u_op=np.zeros(1),
+        dt=args.dt,
+        Q=np.diag(args.q),
+        R=np.array([[args.r]]),
+    )
     logger = None
     if not args.no_log:
         logger = SimulationLogger(
@@ -209,9 +263,18 @@ def _run_simulation(args: argparse.Namespace) -> int:
             metadata={
                 "model": "cartpole",
                 "plant": args.plant,
-                "controller": "zero_input",
+                "controller": "lqr",
+                "lqr": {
+                    "Q": args.q,
+                    "R": args.r,
+                    "K": LQR_controller.gain.reshape(-1),
+                },
                 "parameters": vars(model.parameters),
-                "simulation": {"dt": args.dt, "steps": args.steps},
+                "simulation": {
+                    "dt": args.dt,
+                    "steps": args.steps,
+                    "max_accel": args.max_accel,
+                },
                 "initial_state": _build_initial_state(args),
             },
             signal_metadata={
@@ -239,7 +302,9 @@ def _run_simulation(args: argparse.Namespace) -> int:
                 initial_state=_build_initial_state(args),
                 steps=args.steps,
                 dt=args.dt,
+                max_accel=args.max_accel,
             ),
+            LQR_controller.do_LQR,
             logger=logger,
             on_step=on_step,
         ).run()
@@ -264,10 +329,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "simulate":
         if args.view and args.plant != "mujoco":
             parser.error("--view needs --plant mujoco")
+        if not np.all(np.isfinite(args.q)) or min(args.q) < 0 or args.q[0] == 0:
+            parser.error("--q weights must be finite and >= 0, with X above 0")
+        if not np.isfinite(args.r) or args.r <= 0:
+            parser.error("--r must be finite and positive")
+        if not args.max_accel > 0:
+            parser.error("--max-accel must be positive")
         return _run_simulation(args)
     if args.command == "animate":
         return _run_animation(args)
     if args.command == "plot":
         return _run_plot(args)
+    if args.command == "compare":
+        if args.last < 1:
+            parser.error("--last must be at least 1")
+        return _run_compare(args)
     parser.print_help()
     return 0

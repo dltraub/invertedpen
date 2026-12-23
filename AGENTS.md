@@ -43,7 +43,8 @@ env -u PYTHONPATH conda run -n invpen python -m pytest -q
 - `viewer.py`: live MuJoCo window.
 - `simulation_logging.py`: `log(step, **signals)`, `finalize()`, `load_run()`.
   Every sample needs the same signals and shapes. Failed runs are saved as `incomplete`.
-- `plotting.py`, `animate_pendulum.py`: read logged runs only, no model imports.
+- `plotting.py`, `comparison.py`, `animate_pendulum.py`: read logged runs only, no model
+  imports. `comparison.py` holds the tuning metrics and the `compare` table.
 - New entry points are CLI subcommands, not standalone scripts.
 - Default parameters are hardcoded in `cli.py`. `src/control/` and
   `config/params.yml` are placeholders.
