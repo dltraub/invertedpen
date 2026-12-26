@@ -24,6 +24,7 @@ class SimulationConfig:
     dt: float = 0.01
     steps: int = 100
     max_accel: float = float("inf")
+    track_limit: float = float("inf")
 
     def __post_init__(self) -> None:
         if self.dt <= 0:
@@ -32,6 +33,10 @@ class SimulationConfig:
             raise ValueError(f"steps must be non-negative, got {self.steps!r}")
         if not self.max_accel > 0:
             raise ValueError(f"max_accel must be positive, got {self.max_accel!r}")
+        if not self.track_limit > 0:
+            raise ValueError(
+                f"track_limit must be positive, got {self.track_limit!r}"
+            )
 
 
 class SimulationApplication:
@@ -108,6 +113,7 @@ class SimulationApplication:
                 self.trajectory.append(self.current_state.copy())
                 if self.on_step is not None:
                     self.on_step()
+                self._check_track()
             self.transition_to(ApplicationState.STOP)
             if self.logger is not None:
                 self.logger.finalize()
@@ -121,6 +127,13 @@ class SimulationApplication:
                 self.logger.finalize(status="incomplete", error=exception)
             raise
         return np.asarray(self.trajectory)
+
+    def _check_track(self) -> None:
+        position, limit = self.current_state[0], self.config.track_limit
+        if abs(position) > limit:
+            raise RuntimeError(
+                f"cart left the track: x = {position:.3f} m, limit +/-{limit:g} m"
+            )
 
     def _log_sample(self, step: int, control: np.ndarray) -> None:
         signals: dict[str, object] = {

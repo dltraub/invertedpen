@@ -365,3 +365,16 @@ def test_simulate_rejects_invalid_acceleration_limit(capsys) -> None:
     with pytest.raises(SystemExit):
         main(["simulate", "--no-log", "--max-accel", "0"])
     assert "error: --max-accel" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("options", "limit"), [([], 0.5), (["--track-limit", "0.3"], 0.3)]
+)
+def test_simulate_logs_the_track_limit(tmp_path, options, limit) -> None:
+    assert _simulate(tmp_path, *options)["simulation"]["track_limit"] == limit
+
+
+def test_simulate_rejects_invalid_track_limit(capsys) -> None:
+    with pytest.raises(SystemExit):
+        main(["simulate", "--no-log", "--track-limit", "0"])
+    assert "error: --track-limit" in capsys.readouterr().err

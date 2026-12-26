@@ -91,6 +91,13 @@ def _build_parser() -> argparse.ArgumentParser:
         default=10.0,
         help="clip the cart acceleration to +/- this, in m/s^2 (default: 10)",
     )
+    simulate.add_argument(
+        "--track-limit",
+        type=float,
+        default=0.5,
+        help="stop the run if the cart gets further than this from the center, "
+        "in m (default: 0.5)",
+    )
     # How the default weights were chosen: see "LQR weights" in NOTES.md.
     simulate.add_argument(
         "--q",
@@ -274,6 +281,7 @@ def _run_simulation(args: argparse.Namespace) -> int:
                     "dt": args.dt,
                     "steps": args.steps,
                     "max_accel": args.max_accel,
+                    "track_limit": args.track_limit,
                 },
                 "initial_state": _build_initial_state(args),
             },
@@ -303,6 +311,7 @@ def _run_simulation(args: argparse.Namespace) -> int:
                 steps=args.steps,
                 dt=args.dt,
                 max_accel=args.max_accel,
+                track_limit=args.track_limit,
             ),
             LQR_controller.do_LQR,
             logger=logger,
@@ -335,6 +344,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             parser.error("--r must be finite and positive")
         if not args.max_accel > 0:
             parser.error("--max-accel must be positive")
+        if not args.track_limit > 0:
+            parser.error("--track-limit must be positive")
         return _run_simulation(args)
     if args.command == "animate":
         return _run_animation(args)
