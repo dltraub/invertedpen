@@ -113,6 +113,12 @@ def _build_parser(config: Config) -> argparse.ArgumentParser:
         help="clip the cart acceleration to +/- this, in m/s^2 (default: %(default)s)",
     )
     simulate.add_argument(
+        "--max-speed",
+        type=float,
+        default=simulation.max_speed,
+        help="keep the cart speed within +/- this, in m/s (default: %(default)s)",
+    )
+    simulate.add_argument(
         "--track-limit",
         type=float,
         default=simulation.track_limit,
@@ -300,6 +306,7 @@ def _make_controller(
             Q=Q,
             R=R,
             max_accel=args.max_accel,
+            max_speed=args.max_speed,
             track_limit=args.track_limit,
             **tuning,
         )
@@ -328,6 +335,7 @@ def _run_simulation(args: argparse.Namespace, config: Config) -> int:
                     "dt": args.dt,
                     "steps": args.steps,
                     "max_accel": args.max_accel,
+                    "max_speed": args.max_speed,
                     "track_limit": args.track_limit,
                 },
                 "initial_state": _build_initial_state(args),
@@ -358,6 +366,7 @@ def _run_simulation(args: argparse.Namespace, config: Config) -> int:
                 steps=args.steps,
                 dt=args.dt,
                 max_accel=args.max_accel,
+                max_speed=args.max_speed,
                 track_limit=args.track_limit,
             ),
             controller,
@@ -398,6 +407,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             parser.error("--r must be finite and positive")
         if not args.max_accel > 0:
             parser.error("--max-accel must be positive")
+        if not args.max_speed > 0:
+            parser.error("--max-speed must be positive")
         if not args.track_limit > 0:
             parser.error("--track-limit must be positive")
         if args.horizon < 1:

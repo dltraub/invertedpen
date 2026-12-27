@@ -39,13 +39,14 @@ def test_simulation_settings_come_from_the_config(tmp_path, edit_config) -> None
     edit_config("steps: 100", "steps: 4")
     edit_config("[0.0, 0.0, 0.0, 0.0]", "[0.1, 0.2, 0.0, 0.0]")
     edit_config("max_accel: 10.0", "max_accel: 3")
+    edit_config("max_speed: 3.0", "max_speed: 2")
     edit_config("track_limit: 0.5", "track_limit: 0.4")
     edit_config("pendulum_length: 0.5", "pendulum_length: 0.8")
     configuration, arrays = simulate(tmp_path)
 
     assert configuration["plant"] == "mujoco"
     assert configuration["simulation"] == {
-        "dt": 0.02, "steps": 4, "max_accel": 3.0, "track_limit": 0.4
+        "dt": 0.02, "steps": 4, "max_accel": 3.0, "max_speed": 2.0, "track_limit": 0.4
     }  # fmt: skip
     assert configuration["parameters"]["pendulum_length"] == 0.8
     np.testing.assert_allclose(arrays["state"][0], [0.1, 0.2, 0, 0])

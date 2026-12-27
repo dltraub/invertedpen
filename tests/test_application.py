@@ -141,6 +141,45 @@ def test_non_positive_acceleration_limit_is_rejected(max_accel) -> None:
         SimulationConfig(max_accel=max_accel)
 
 
+def run_constant_accel(accel: float, speed: float, **limits) -> np.ndarray:
+    simulator = EquationSimulator(
+        CartPoleModel(CartPoleParameters.uniform_rod(1.0, 0.2, 0.5))
+    )
+    config = SimulationConfig(
+        initial_state=np.array([0.0, 0.0, speed, 0.0]), dt=0.01, **limits
+    )
+    return SimulationApplication(
+        simulator, config, lambda _state: np.array([accel])
+    ).run()[:, 2]
+
+
+@pytest.mark.parametrize("direction", [1, -1])
+def test_acceleration_is_trimmed_at_the_speed_limit(direction) -> None:
+    speed = run_constant_accel(direction * 10.0, 0.0, steps=5, max_speed=0.25)
+
+    np.testing.assert_allclose(
+        speed, direction * np.array([0, 0.1, 0.2, 0.25, 0.25, 0.25]), atol=1e-12
+    )
+
+
+def test_cart_at_the_speed_limit_can_still_brake() -> None:
+    speed = run_constant_accel(-10.0, 0.25, steps=1, max_speed=0.25)
+
+    assert speed[-1] == pytest.approx(0.15)
+
+
+def test_slowing_down_to_the_speed_limit_respects_the_acceleration_limit() -> None:
+    speed = run_constant_accel(0.0, 1.0, steps=1, max_speed=0.5, max_accel=10.0)
+
+    assert speed[-1] == pytest.approx(0.9)
+
+
+@pytest.mark.parametrize("max_speed", [0.0, -1.0, float("nan")])
+def test_non_positive_speed_limit_is_rejected(max_speed) -> None:
+    with pytest.raises(ValueError, match="max_speed"):
+        SimulationConfig(max_speed=max_speed)
+
+
 def test_leaving_the_track_stops_and_saves_the_run(tmp_path) -> None:
     simulator = EquationSimulator(
         CartPoleModel(CartPoleParameters.uniform_rod(1.0, 0.2, 0.5))

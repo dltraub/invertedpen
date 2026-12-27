@@ -41,7 +41,8 @@ steps.
 
 `--q X THETA X_DOT THETA_DOT` and `--r` set the weights of the chosen controller, which are
 saved with the run. `compare` reports settling time as the time to stay within 1 cm and
-0.5° of upright. `--max-accel` clips the cart acceleration.
+0.5° of upright. `--max-accel` and `--max-speed` limit the cart
+acceleration and speed for every controller; the MPC also plans within them.
 A run stops with an error if the cart gets further than `--track-limit` from
 the center. The MPC plans within this limit; a shorter track may need other weights.
 

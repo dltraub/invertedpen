@@ -35,6 +35,7 @@ class SimulationSettings:
     steps: int
     initial_state: StateVector
     max_accel: float
+    max_speed: float
     track_limit: float
     log: bool
     log_dir: str

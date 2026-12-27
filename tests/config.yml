@@ -6,6 +6,7 @@ simulation:
   steps: 100              # number of control steps
   initial_state: [0.0, 0.0, 0.0, 0.0]  # x, theta, x_dot, theta_dot (theta 0 = upright)
   max_accel: 10.0         # m/s^2, motor limit for every controller
+  max_speed: 3.0          # m/s, motor limit for every controller
   track_limit: 0.5        # m from the center; a run that gets further stops
   log: true               # save runs; plots are only shown for saved runs
   log_dir: artifacts/runs
@@ -29,5 +30,5 @@ control:
     step: 0.02                 # s per prediction step; at least dt is used
     terminal_factor: 10.0      # weight of the final state relative to a stage
     track_margin: 0.01         # m, planned distance to track_limit
-    slack_weight: 1000.0       # cost per m beyond the margin; 100 let the cart leave the track
+    slack_weight: 1000.0       # cost per m past the margin or m/s past max_speed; 100 let the cart leave the track
     max_iterations: 500        # solver iterations before the run fails

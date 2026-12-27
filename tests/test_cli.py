@@ -378,6 +378,23 @@ def test_simulate_logs_the_track_limit(tmp_path, options, limit) -> None:
     assert _simulate(tmp_path, *options)["simulation"]["track_limit"] == limit
 
 
+@pytest.mark.parametrize(
+    ("options", "limit"), [([], 3.0), (["--max-speed", "0.1"], 0.1)]
+)
+def test_simulate_limits_and_logs_the_speed(tmp_path, options, limit) -> None:
+    configuration = _simulate(tmp_path, "--initial-theta", "0.1", *options)
+    _, arrays = load_run(next(tmp_path.iterdir()))
+
+    assert configuration["simulation"]["max_speed"] == limit
+    assert np.abs(arrays["state"][:, 2]).max() <= limit + 1e-9
+
+
+def test_simulate_rejects_invalid_speed_limit(capsys) -> None:
+    with pytest.raises(SystemExit):
+        main(["simulate", "--no-log", "--max-speed", "0"])
+    assert "error: --max-speed" in capsys.readouterr().err
+
+
 def test_simulate_rejects_invalid_track_limit(capsys) -> None:
     with pytest.raises(SystemExit):
         main(["simulate", "--no-log", "--track-limit", "0"])

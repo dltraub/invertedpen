@@ -18,6 +18,7 @@ class NMPC:
         Q: np.ndarray,
         R: np.ndarray,
         max_accel: float,
+        max_speed: float,
         track_limit: float,
         horizon: int,
         step: float,
@@ -30,6 +31,7 @@ class NMPC:
         self.Q = Q
         self.R = R
         self.max_accel = max_accel
+        self.max_speed = max_speed
         self.track_limit = track_limit
         self.horizon = horizon
         self.step = step
@@ -45,11 +47,11 @@ class NMPC:
         opti = ca.Opti()
         X = opti.variable(self.model.state_size, N + 1)
         U = opti.variable(self.model.input_size, N)
-        slack = opti.variable(1, N)
+        slack = opti.variable(2, N)
         x0 = opti.parameter(self.model.state_size)
 
         cost = self.terminal_factor * self._stage_cost(X[:, N], np.zeros(1))
-        cost += self.slack_weight * ca.sum2(slack)
+        cost += self.slack_weight * ca.sum1(ca.sum2(slack))
         opti.subject_to(X[:, 0] == x0)
         for k in range(N):
             cost += self.step * self._stage_cost(X[:, k], U[:, k])
@@ -57,14 +59,15 @@ class NMPC:
         opti.minimize(cost)
 
         opti.subject_to(opti.bounded(-self.max_accel, U, self.max_accel))
-        # The track limit is soft: near the limit, small model errors would make
-        # a hard one infeasible.
-        position, overshoot = ca.vec(X[0, 1:]), ca.vec(slack)
-        limit = self.track_limit - self.track_margin
-        opti.subject_to(overshoot >= 0)
-        if np.isfinite(limit):
-            opti.subject_to(position <= limit + overshoot)
-            opti.subject_to(position >= -limit - overshoot)
+        # The track and speed limits are soft: near a limit, small model errors
+        # would make a hard one infeasible.
+        opti.subject_to(ca.vec(slack) >= 0)
+        limits = ((0, self.track_limit - self.track_margin), (2, self.max_speed))
+        for row, (index, limit) in enumerate(limits):
+            value, overshoot = ca.vec(X[index, 1:]), ca.vec(slack[row, :])
+            if np.isfinite(limit):
+                opti.subject_to(value <= limit + overshoot)
+                opti.subject_to(value >= -limit - overshoot)
 
         opti.solver(
             "ipopt",

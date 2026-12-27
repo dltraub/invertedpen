@@ -12,6 +12,7 @@ HANGING = np.array([0.0, -np.pi, 0.0, 0.0])
 def make_mpc(**options) -> NMPC:
     settings = {
         "max_accel": 10.0,
+        "max_speed": 3.0,
         "track_limit": 0.5,
         "horizon": 50,
         "step": 0.02,
@@ -83,13 +84,30 @@ def test_state_outside_the_track_is_planned_back_inside() -> None:
     assert abs(mpc.predicted_states[0, -1]) < 0.49
 
 
+def test_swing_up_is_planned_within_the_speed_limit() -> None:
+    fast, slow = make_mpc(), make_mpc(max_speed=1.5)
+    fast.do_MPC(HANGING)
+    slow.do_MPC(HANGING)
+
+    assert np.abs(fast.predicted_states[2]).max() > 1.6
+    assert np.abs(slow.predicted_states[2]).max() <= 1.5 + 1e-4
+
+
+def test_cart_above_the_speed_limit_is_planned_back_below_it() -> None:
+    mpc = make_mpc(max_speed=1.0)
+    accel = mpc.do_MPC(np.array([0.0, 0.0, 1.2, 0.0]))
+
+    assert accel[0] < 0
+    assert abs(mpc.predicted_states[2, -1]) <= 1.0
+
+
 def test_solver_failure_is_raised() -> None:
     with pytest.raises(RuntimeError, match="Maximum_Iterations_Exceeded"):
         make_mpc(max_iterations=1).do_MPC(HANGING)
 
 
 @pytest.mark.parametrize(
-    "options", [{"horizon": 1}, {"track_limit": np.inf}, {"max_accel": np.inf}]
+    "options", [{"horizon": 1}, {"track_limit": np.inf}, {"max_accel": np.inf}, {"max_speed": np.inf}]
 )
 def test_extreme_settings_still_give_an_input(options) -> None:
     accel = make_mpc(**options).do_MPC(np.array([0.0, 0.05, 0.0, 0.0]))

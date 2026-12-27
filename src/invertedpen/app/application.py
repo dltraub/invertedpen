@@ -24,6 +24,7 @@ class SimulationConfig:
     dt: float = 0.01
     steps: int = 100
     max_accel: float = float("inf")
+    max_speed: float = float("inf")
     track_limit: float = float("inf")
 
     def __post_init__(self) -> None:
@@ -33,6 +34,8 @@ class SimulationConfig:
             raise ValueError(f"steps must be non-negative, got {self.steps!r}")
         if not self.max_accel > 0:
             raise ValueError(f"max_accel must be positive, got {self.max_accel!r}")
+        if not self.max_speed > 0:
+            raise ValueError(f"max_speed must be positive, got {self.max_speed!r}")
         if not self.track_limit > 0:
             raise ValueError(
                 f"track_limit must be positive, got {self.track_limit!r}"
@@ -86,6 +89,8 @@ class SimulationApplication:
         if self.state is not ApplicationState.INIT:
             raise StateMachineError("a simulation can only be run from INIT")
         self.trajectory = [self.current_state.copy()]
+        # The motor is told a speed: the sum of all applied accelerations.
+        speed_command = float(self.current_state[2])
         try:
             self.transition_to(ApplicationState.BALANCE)
             for step in range(self.config.steps + 1):
@@ -102,10 +107,8 @@ class SimulationApplication:
                 ).reshape(self.simulator.input_size)
                 if not np.all(np.isfinite(control)):
                     raise ValueError(f"controller output must be finite, got {control}")
-                # The motor limit applies to every controller, so it lives here.
-                control = np.clip(
-                    control, -self.config.max_accel, self.config.max_accel
-                )
+                control = self._limit_accel(control, speed_command)
+                speed_command += float(control[0]) * self.config.dt
                 if self.logger is not None:
                     self._log_sample(step, control)
                 previous_control = control
@@ -127,6 +130,17 @@ class SimulationApplication:
                 self.logger.finalize(status="incomplete", error=exception)
             raise
         return np.asarray(self.trajectory)
+
+    def _limit_accel(self, accel: np.ndarray, speed_command: float) -> np.ndarray:
+        """Apply the motor limits, which are the same for every controller."""
+        max_accel, max_speed = self.config.max_accel, self.config.max_speed
+        accel = np.clip(
+            accel,
+            (-max_speed - speed_command) / self.config.dt,
+            (max_speed - speed_command) / self.config.dt,
+        )
+        # Last, so that a cart above the speed limit brakes no harder than it can.
+        return np.clip(accel, -max_accel, max_accel)
 
     def _check_track(self) -> None:
         position, limit = self.current_state[0], self.config.track_limit
