@@ -13,6 +13,8 @@ dependencies = [
     "matplotlib",
     "mujoco>=4.2",
     "numpy",
+    "pyyaml",
+    "scipy",
     "sympy",
 ]
 
@@ -26,7 +28,7 @@ invertedpen = "invertedpen.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-invertedpen = ["models/*.xml"]
+invertedpen = ["config/config.yml", "models/*.xml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

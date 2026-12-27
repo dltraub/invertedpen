@@ -31,20 +31,26 @@ env -u PYTHONPATH conda run -n invpen python -m pytest -q
 
 ## Code
 
+Paths are relative to `src/invertedpen/`.
+
 `cli.py` (parsing, wiring) -> `app/application.py` (loop) -> logger -> offline plots.
 
 - `app/application.py`: the loop. Depends on the `Simulator` protocol (`reset`, `step`),
   never on a concrete one. A controller is a callable `state -> accel`.
-- `simulators.py`: the protocol and `EquationSimulator` (fixed-step RK4).
-- `mujoco_simulator.py`, `models/cartpole.xml`: the MuJoCo version. A stiff speed-controlled
+- `sim/simulators.py`: the protocol and `EquationSimulator` (fixed-step RK4).
+- `sim/mujoco_simulator.py`, `models/cartpole.xml`: the MuJoCo version. A stiff speed-controlled
   motor follows the integrated acceleration command. 1 ms physics step.
 - `models/cartpole.py`: frictionless model. Write only the energies and forces by hand;
   the CasADi functions are generated from them. `CartPoleParameters` feeds both simulators.
-- `viewer.py`: live MuJoCo window.
-- `simulation_logging.py`: `log(step, **signals)`, `finalize()`, `load_run()`.
+- `control/LQR.py`, `control/NMPC.py`: the controllers. `NMPC` solves a multiple-shooting
+  problem with `ca.Opti` and IPOPT at every step, warm-started from its last plan. Its track
+  limit is soft; `app/application.py` enforces the real one.
+- `sim/viewer.py`: live MuJoCo window.
+- `sim/simulation_logging.py`: `log(step, **signals)`, `finalize()`, `load_run()`.
   Every sample needs the same signals and shapes. Failed runs are saved as `incomplete`.
-- `plotting.py`, `comparison.py`, `animate_pendulum.py`: read logged runs only, no model
-  imports. `comparison.py` holds the tuning metrics and the `compare` table.
+- `plotting/`: `plotting.py`, `comparison.py` and `animate_pendulum.py` read logged runs only,
+  no model imports. `comparison.py` holds the tuning metrics and the `compare` table.
 - New entry points are CLI subcommands, not standalone scripts.
-- Default parameters are hardcoded in `cli.py`. `src/control/` and
-  `config/params.yml` are placeholders.
+- `config/config.yml` holds the default settings, `config/config.py` loads and checks them.
+  A new setting goes in both and in the repo's `tests/config.yml`, which keeps tests
+  independent of tuning.

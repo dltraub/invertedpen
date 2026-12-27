@@ -7,7 +7,7 @@ from matplotlib.backend_bases import KeyEvent
 import numpy as np
 import pytest
 
-from invertedpen.animate_pendulum import _resample, animate, save
+from invertedpen.plotting.animate_pendulum import _resample, animate, save
 
 
 def test_resample_unwraps_theta_before_interpolation() -> None:

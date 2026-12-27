@@ -8,7 +8,8 @@ from invertedpen.app import (
     StateMachineError,
 )
 from invertedpen.models.cartpole import CartPoleModel, CartPoleParameters
-from invertedpen.simulators import EquationSimulator
+from invertedpen.sim.simulation_logging import SimulationLogger, load_run
+from invertedpen.sim.simulators import EquationSimulator
 
 
 def make_application(steps: int = 2) -> SimulationApplication:
@@ -92,7 +93,7 @@ def test_non_finite_command_is_rejected() -> None:
 
 
 def test_run_logs_common_samples_and_final_held_input(tmp_path) -> None:
-    from invertedpen.simulation_logging import SimulationLogger, load_run
+    from invertedpen.sim.simulation_logging import SimulationLogger, load_run
 
     logger = SimulationLogger(tmp_path, tag="application")
     application = make_application(steps=2)
@@ -108,7 +109,7 @@ def test_run_logs_common_samples_and_final_held_input(tmp_path) -> None:
 
 
 def test_failure_on_first_step_reports_the_real_error(tmp_path) -> None:
-    from invertedpen.simulation_logging import SimulationLogger
+    from invertedpen.sim.simulation_logging import SimulationLogger
 
     application = make_application(steps=1)
     application.logger = SimulationLogger(tmp_path, tag="application")
@@ -138,3 +139,27 @@ def test_acceleration_is_clipped_before_it_is_applied(command, applied) -> None:
 def test_non_positive_acceleration_limit_is_rejected(max_accel) -> None:
     with pytest.raises(ValueError, match="max_accel"):
         SimulationConfig(max_accel=max_accel)
+
+
+def test_leaving_the_track_stops_and_saves_the_run(tmp_path) -> None:
+    simulator = EquationSimulator(
+        CartPoleModel(CartPoleParameters.uniform_rod(1.0, 0.2, 0.5))
+    )
+    application = SimulationApplication(
+        simulator,
+        SimulationConfig(steps=100, track_limit=0.5),
+        lambda _state: np.array([10.0]),
+        logger=SimulationLogger(tmp_path),
+    )
+    with pytest.raises(RuntimeError, match="left the track"):
+        application.run()
+
+    assert application.state is ApplicationState.ERROR
+    metadata, _ = load_run(next(tmp_path.iterdir()))
+    assert metadata["status"] == "incomplete"
+
+
+@pytest.mark.parametrize("limit", [0.0, -1.0, float("nan")])
+def test_config_rejects_invalid_track_limit(limit) -> None:
+    with pytest.raises(ValueError, match="track_limit"):
+        SimulationConfig(track_limit=limit)
