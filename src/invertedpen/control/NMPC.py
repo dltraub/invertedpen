@@ -1,0 +1,119 @@
+import casadi as ca
+import numpy as np
+
+from ..models.cartpole import CartPoleModel
+
+TRACK_MARGIN = 0.01  # m, planned distance to the real track limit
+TERMINAL_FACTOR = 10.0  # weight of the final state relative to a stage
+SLACK_WEIGHT = 100.0  # cost per m beyond the planned track limit
+
+
+class NMPC:
+    """Nonlinear MPC that swings up and balances on a limited track.
+
+    Multiple shooting: the states are decision variables too, tied together by
+    the RK4 constraints. The problem is built once and solved at every call.
+    """
+
+    def __init__(
+        self,
+        model: CartPoleModel,
+        Q: np.ndarray,
+        R: np.ndarray,
+        max_accel: float,
+        track_limit: float,
+        horizon: int = 50,
+        step: float = 0.02,
+        max_iterations: int = 500,
+    ) -> None:
+        self.model = model
+        self.Q = Q
+        self.R = R
+        self.max_accel = max_accel
+        self.track_limit = track_limit
+        self.horizon = horizon
+        self.step = step
+        self.predicted_states: np.ndarray | None = None
+        self.predicted_inputs: np.ndarray | None = None
+        self._build_problem(max_iterations)
+
+    def _build_problem(self, max_iterations: int) -> None:
+        N = self.horizon
+        opti = ca.Opti()
+        X = opti.variable(self.model.state_size, N + 1)
+        U = opti.variable(self.model.input_size, N)
+        slack = opti.variable(1, N)
+        x0 = opti.parameter(self.model.state_size)
+
+        cost = TERMINAL_FACTOR * self._stage_cost(X[:, N], np.zeros(1))
+        cost += SLACK_WEIGHT * ca.sum2(slack)
+        opti.subject_to(X[:, 0] == x0)
+        for k in range(N):
+            cost += self.step * self._stage_cost(X[:, k], U[:, k])
+            opti.subject_to(X[:, k + 1] == self._rk4(X[:, k], U[:, k]))
+        opti.minimize(cost)
+
+        opti.subject_to(opti.bounded(-self.max_accel, U, self.max_accel))
+        # The track limit is soft: near the limit, small model errors would make
+        # a hard one infeasible.
+        position, overshoot = ca.vec(X[0, 1:]), ca.vec(slack)
+        limit = self.track_limit - TRACK_MARGIN
+        opti.subject_to(overshoot >= 0)
+        opti.subject_to(position <= limit + overshoot)
+        opti.subject_to(position >= -limit - overshoot)
+
+        opti.solver(
+            "ipopt",
+            {"expand": True, "print_time": False},
+            {"print_level": 0, "sb": "yes", "max_iter": max_iterations},
+        )
+        self._opti, self._X, self._U, self._x0 = opti, X, U, x0
+
+    def _stage_cost(self, x: ca.MX, u: ca.MX) -> ca.MX:
+        # (2 sin(theta / 2))^2 = 2 (1 - cos(theta)): like theta^2 near upright,
+        # but indifferent to full turns.
+        error = ca.vertcat(x[0], 2 * ca.sin(x[1] / 2), x[2], x[3])
+        return error.T @ self.Q @ error + u.T @ self.R @ u
+
+    def _rk4(self, x: ca.MX, u: ca.MX) -> ca.MX:
+        h, f = self.step, self.model.dynamics
+        k1 = f(x, u)
+        k2 = f(x + h / 2 * k1, u)
+        k3 = f(x + h / 2 * k2, u)
+        k4 = f(x + h * k3, u)
+        return x + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
+
+    def _first_guess(self, state: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Turn the pendulum evenly to upright.
+
+        Hanging still is a stationary point, so guessing a constant state there
+        would make the solver do nothing.
+        """
+        states = np.tile(state[:, None], (1, self.horizon + 1))
+        states[1] = np.linspace(state[1], 0, self.horizon + 1)
+        return states, np.zeros((self.model.input_size, self.horizon))
+
+    def do_MPC(self, state: np.ndarray) -> np.ndarray:
+        """Solve for the best plan from ``state`` and return its first input.
+
+        Raises RuntimeError with the solver status if the solver fails.
+        """
+        state = np.array(state, dtype=float)
+        if self.predicted_states is None:
+            states, inputs = self._first_guess(state)
+        else:
+            states, inputs = self.predicted_states, self.predicted_inputs
+            # The measured angle is wrapped, so move it to the turn of the last plan.
+            turns = np.round((states[1, 0] - state[1]) / (2 * np.pi))
+            state[1] += 2 * np.pi * turns
+
+        self._opti.set_value(self._x0, state)
+        self._opti.set_initial(self._X, states)
+        self._opti.set_initial(self._U, inputs)
+        solution = self._opti.solve()
+
+        self.predicted_states = solution.value(self._X)
+        self.predicted_inputs = solution.value(self._U).reshape(
+            self.model.input_size, self.horizon
+        )
+        return self.predicted_inputs[:, 0].copy()
