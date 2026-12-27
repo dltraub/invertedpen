@@ -40,11 +40,13 @@ env -u PYTHONPATH conda run -n invpen python -m pytest -q
   motor follows the integrated acceleration command. 1 ms physics step.
 - `models/cartpole.py`: frictionless model. Write only the energies and forces by hand;
   the CasADi functions are generated from them. `CartPoleParameters` feeds both simulators.
+- `control/LQR.py`, `control/NMPC.py`: the controllers. `NMPC` solves a multiple-shooting
+  problem with `ca.Opti` and IPOPT at every step, warm-started from its last plan. Its track
+  limit is soft; `application.py` enforces the real one.
 - `viewer.py`: live MuJoCo window.
 - `simulation_logging.py`: `log(step, **signals)`, `finalize()`, `load_run()`.
   Every sample needs the same signals and shapes. Failed runs are saved as `incomplete`.
 - `plotting.py`, `comparison.py`, `animate_pendulum.py`: read logged runs only, no model
   imports. `comparison.py` holds the tuning metrics and the `compare` table.
 - New entry points are CLI subcommands, not standalone scripts.
-- Default parameters are hardcoded in `cli.py`. `src/control/` and
-  `config/params.yml` are placeholders.
+- Default parameters are hardcoded in `cli.py`.

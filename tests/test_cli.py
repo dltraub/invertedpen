@@ -5,6 +5,7 @@ import sys
 import numpy as np
 import pytest
 
+from invertedpen.comparison import run_metrics
 from invertedpen.simulation_logging import SimulationLogger, load_run
 
 from invertedpen.cli import _build_initial_state, main
@@ -402,3 +403,18 @@ def test_simulate_rejects_an_invalid_horizon(capsys) -> None:
     with pytest.raises(SystemExit):
         main(["simulate", "--no-log", "--controller", "mpc", "--horizon", "0"])
     assert "error: --horizon" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("plant", ["equations", "mujoco"])
+@pytest.mark.parametrize("track_limit", [0.5, 0.3])
+def test_mpc_swings_up_and_balances(tmp_path, plant, track_limit) -> None:
+    arguments = [
+        "simulate", "--controller", "mpc", "--plant", plant, "--steps", "600",
+        "--initial-theta", str(np.pi), "--track-limit", str(track_limit),
+    ]  # fmt: skip
+    assert main([*arguments, "--log-dir", str(tmp_path), "--no-plot"]) == 0
+
+    metrics = run_metrics(load_run(next(tmp_path.iterdir()))[1])
+    assert metrics["settling_time"] is not None
+    assert metrics["settling_time"] <= 5
+    assert metrics["peak_x"] <= track_limit
