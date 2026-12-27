@@ -3,8 +3,8 @@ import numpy as np
 import pytest
 
 from invertedpen.models.cartpole import CartPoleModel, CartPoleParameters
-from invertedpen.mujoco_simulator import MujocoSimulator
-from invertedpen.simulators import EquationSimulator
+from invertedpen.sim.mujoco_simulator import MujocoSimulator
+from invertedpen.sim.simulators import EquationSimulator
 
 PARAMETERS = CartPoleParameters.uniform_rod(1.0, 0.2, 0.5)
 

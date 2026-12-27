@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from invertedpen.simulation_logging import SimulationLogger, load_run
+from invertedpen.sim.simulation_logging import SimulationLogger, load_run
 
 
 def test_logger_writes_npz_and_metadata(tmp_path) -> None:

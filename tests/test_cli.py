@@ -5,10 +5,13 @@ import sys
 import numpy as np
 import pytest
 
-from invertedpen.comparison import run_metrics
-from invertedpen.simulation_logging import SimulationLogger, load_run
+from invertedpen.plotting.comparison import run_metrics
+from invertedpen.sim.simulation_logging import SimulationLogger, load_run
 
+from invertedpen.config import config
 from invertedpen.cli import _build_initial_state, main
+
+SHIPPED_PATH = config.CONFIG_PATH
 
 
 def test_cli_help_without_command(capsys) -> None:
@@ -31,7 +34,7 @@ def test_cli_simulate(capsys) -> None:
 
 
 def test_cli_simulate_no_plot_skips_plotting(tmp_path, monkeypatch) -> None:
-    from invertedpen import plotting
+    from invertedpen.plotting import plotting
 
     calls = []
     monkeypatch.setattr(plotting, "plot_run", lambda path: calls.append(path))
@@ -54,7 +57,7 @@ def test_cli_simulate_no_plot_skips_plotting(tmp_path, monkeypatch) -> None:
 
 
 def test_cli_simulate_plots_new_log_by_default(tmp_path, monkeypatch) -> None:
-    from invertedpen import plotting
+    from invertedpen.plotting import plotting
 
     calls = []
     monkeypatch.setattr(
@@ -83,7 +86,7 @@ def test_cli_simulate_plots_new_log_by_default(tmp_path, monkeypatch) -> None:
 
 
 def test_cli_separate_windows_is_forwarded_to_plotting(tmp_path, monkeypatch) -> None:
-    from invertedpen import plotting
+    from invertedpen.plotting import plotting
 
     calls = []
     monkeypatch.setattr(
@@ -190,7 +193,7 @@ def test_cli_plot_selects_most_recent_run(tmp_path, monkeypatch, capsys) -> None
     _write_test_run(tmp_path, "newer")
     calls = []
 
-    from invertedpen import plotting
+    from invertedpen.plotting import plotting
 
     monkeypatch.setattr(
         plotting,
@@ -214,7 +217,7 @@ def test_cli_plot_selects_run_by_tag_and_forwards_window_option(
     _write_test_run(tmp_path, "other")
     calls = []
 
-    from invertedpen import plotting
+    from invertedpen.plotting import plotting
 
     monkeypatch.setattr(
         plotting,
@@ -332,7 +335,7 @@ def test_compare_filters_by_tag(tmp_path, capsys) -> None:
 
 
 def test_compare_plots_the_selected_runs(tmp_path, monkeypatch) -> None:
-    from invertedpen import plotting
+    from invertedpen.plotting import plotting
 
     _simulate(tmp_path)
     _simulate(tmp_path)
@@ -385,9 +388,10 @@ def test_simulate_logs_the_mpc_settings(tmp_path) -> None:
     configuration = _simulate(tmp_path, "--controller", "mpc", "--horizon", "30")
 
     assert configuration["controller"] == "mpc"
-    assert configuration["mpc"] == {
-        "Q": [5.0, 10.0, 0.1, 0.1], "R": 0.01, "horizon": 30, "step": 0.02
-    }
+    assert configuration["mpc"]["Q"] == [5.0, 10.0, 0.1, 0.1]
+    assert configuration["mpc"]["R"] == 0.01
+    assert configuration["mpc"]["horizon"] == 30
+    assert configuration["mpc"]["step"] == 0.02
     assert "lqr" not in configuration
 
 
@@ -412,8 +416,10 @@ def test_simulate_rejects_an_invalid_horizon(capsys) -> None:
     [(np.pi, 0.5), (np.pi, 0.3), (0.5, 0.5), (0.5, 0.3)],
 )
 def test_mpc_swings_up_and_balances(
-    tmp_path, plant, start_angle, track_limit
+    tmp_path, monkeypatch, plant, start_angle, track_limit
 ) -> None:
+    # Unlike the other tests, this one checks the tuning in the real config.yml.
+    monkeypatch.setattr(config, "CONFIG_PATH", SHIPPED_PATH)
     arguments = [
         "simulate", "--controller", "mpc", "--plant", plant, "--steps", "600",
         "--initial-theta", str(start_angle), "--track-limit", str(track_limit),

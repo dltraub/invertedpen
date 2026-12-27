@@ -3,18 +3,28 @@ import pytest
 
 from invertedpen.control.NMPC import NMPC
 from invertedpen.models.cartpole import CartPoleModel, CartPoleParameters
-from invertedpen.simulators import EquationSimulator
+from invertedpen.sim.simulators import EquationSimulator
 
 MODEL = CartPoleModel(CartPoleParameters.uniform_rod(1.0, 0.2, 0.5))
 HANGING = np.array([0.0, -np.pi, 0.0, 0.0])
 
 
 def make_mpc(**options) -> NMPC:
+    settings = {
+        "max_accel": 10.0,
+        "track_limit": 0.5,
+        "horizon": 50,
+        "step": 0.02,
+        "terminal_factor": 10.0,
+        "track_margin": 0.01,
+        "slack_weight": 1000.0,
+        "max_iterations": 500,
+    }
     return NMPC(
         MODEL,
         Q=np.diag([5.0, 10.0, 0.1, 0.1]),
         R=np.array([[0.01]]),
-        **{"max_accel": 10.0, "track_limit": 0.5, **options},
+        **{**settings, **options},
     )
 
 

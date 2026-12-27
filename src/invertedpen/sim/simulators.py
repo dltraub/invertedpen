@@ -7,7 +7,7 @@ from typing import Any, Protocol
 
 import numpy as np
 
-from .models.cartpole import CartPoleModel
+from ..models.cartpole import CartPoleModel
 
 
 class Simulator(Protocol):

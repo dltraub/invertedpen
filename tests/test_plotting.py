@@ -5,8 +5,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from invertedpen.plotting import plot_comparison, plot_run
-from invertedpen.simulation_logging import SimulationLogger
+from invertedpen.plotting.plotting import plot_comparison, plot_run
+from invertedpen.sim.simulation_logging import SimulationLogger
 
 
 def make_run(tmp_path, *, controller="zero_input"):

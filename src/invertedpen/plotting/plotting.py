@@ -11,7 +11,7 @@ import numpy as np
 from matplotlib.figure import Figure
 
 from .comparison import weights_label
-from .simulation_logging import load_run
+from ..sim.simulation_logging import load_run
 
 STATE_SPECS = (
     ("x", "Cart position", "x (m)", 0, False),

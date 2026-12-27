@@ -1,0 +1,33 @@
+# Default settings. Command-line options override them for a single run.
+# SI units and radians.
+
+simulation:
+  plant: equations        # equations or mujoco
+  dt: 0.01                # s, control step; multiples of 0.001 for mujoco
+  steps: 100              # number of control steps
+  initial_state: [0.0, 0.0, 0.0, 0.0]  # x, theta, x_dot, theta_dot (theta 0 = upright)
+  max_accel: 10.0         # m/s^2, motor limit for every controller
+  track_limit: 0.5        # m from the center; a run that gets further stops
+  log_dir: artifacts/runs
+  pendulum:               # uniform rod; also the model used by the controllers
+    cart_mass: 1.0        # kg
+    pendulum_mass: 0.2    # kg
+    pendulum_length: 0.5  # m
+    gravity: 9.81         # m/s^2
+
+control:
+  controller: lqr         # lqr or mpc
+
+  lqr:                    # how these were chosen: "LQR weights" in NOTES.md
+    q: [7.0, 0.0, 0.0, 0.0]    # weights on x, theta, x_dot, theta_dot
+    r: 0.01                    # weight on the cart acceleration
+
+  mpc:
+    q: [5.0, 10.0, 0.1, 0.1]   # weights on x, theta, x_dot, theta_dot
+    r: 0.01                    # weight on the cart acceleration
+    horizon: 50                # number of prediction steps
+    step: 0.02                 # s per prediction step; at least dt is used
+    terminal_factor: 10.0      # weight of the final state relative to a stage
+    track_margin: 0.01         # m, planned distance to track_limit
+    slack_weight: 1000.0       # cost per m beyond the margin; 100 let the cart leave the track
+    max_iterations: 500        # solver iterations before the run fails

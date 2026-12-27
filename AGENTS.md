@@ -49,4 +49,5 @@ env -u PYTHONPATH conda run -n invpen python -m pytest -q
 - `plotting.py`, `comparison.py`, `animate_pendulum.py`: read logged runs only, no model
   imports. `comparison.py` holds the tuning metrics and the `compare` table.
 - New entry points are CLI subcommands, not standalone scripts.
-- Default parameters are hardcoded in `cli.py`.
+- `config.yml` holds all default settings, `config.py` loads and checks them. A new setting
+  goes in both and in `tests/config.yml`, which keeps tests independent of tuning.

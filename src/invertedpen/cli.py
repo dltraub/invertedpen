@@ -13,24 +13,20 @@ import numpy as np
 from . import __version__
 from .app import SimulationApplication, SimulationConfig
 from .app.application import Controller
-from .comparison import comparison_table
+from .plotting.comparison import comparison_table
+from .config.config import Config, ConfigError, MpcConfig, PendulumConfig, load_config
 from .models.cartpole import CartPoleModel, CartPoleParameters
-from . import plotting
-from .mujoco_simulator import MujocoSimulator
-from .simulation_logging import SimulationLogger
-from .simulators import EquationSimulator, Simulator
+from .plotting import plotting
+from .sim.mujoco_simulator import MujocoSimulator
+from .sim.simulation_logging import SimulationLogger
+from .sim.simulators import EquationSimulator, Simulator
 from .control.LQR import LQR
 from .control.NMPC import NMPC
 
-# How the LQR weights were chosen: see "LQR weights" in NOTES.md.
-DEFAULT_WEIGHTS = {
-    "lqr": ([7.0, 0.0, 0.0, 0.0], 0.01),
-    "mpc": ([5.0, 10.0, 0.1, 0.1], 0.01),
-}
-MPC_STEP = 0.02
 
 
-def _build_parser() -> argparse.ArgumentParser:
+def _build_parser(config: Config) -> argparse.ArgumentParser:
+    simulation, control = config.simulation, config.control
     parser = argparse.ArgumentParser(
         prog="invertedpen",
         description="Run inverted-pendulum simulation and control experiments.",
@@ -38,7 +34,7 @@ def _build_parser() -> argparse.ArgumentParser:
             "Simulation options: --steps, --dt, --initial-state X THETA X_DOT "
             "THETA_DOT, --initial-x, --initial-theta, --initial-x-dot, and "
             "--initial-theta-dot. Use 'invertedpen simulate --help' for "
-            "descriptions and examples."
+            "descriptions and examples. Defaults are set in config.yml."
         ),
     )
     parser.add_argument("--version", action="version", version=__version__)
@@ -54,18 +50,27 @@ def _build_parser() -> argparse.ArgumentParser:
     simulate.add_argument(
         "--plant",
         choices=("equations", "mujoco"),
-        default="equations",
-        help="simulate with the derived equations or with MuJoCo",
+        default=simulation.plant,
+        help="simulate with the derived equations or with MuJoCo "
+        "(default: %(default)s)",
     )
     simulate.add_argument(
         "--view",
         action="store_true",
         help="show the run live in the MuJoCo viewer (needs --plant mujoco)",
     )
-    simulate.add_argument("--steps", type=int, default=100)
-    simulate.add_argument("--dt", type=float, default=0.01)
+    simulate.add_argument("--steps",
+        type=int,
+        default=simulation.steps,
+        help="number of control steps (default: %(default)s)",
+    )
+    simulate.add_argument("--dt",
+        type=float,
+        default=simulation.dt,
+        help="control step in s (default: %(default)s)",
+    )
     simulate.add_argument("--tag", default="simulation")
-    simulate.add_argument("--log-dir", default="artifacts/runs")
+    simulate.add_argument("--log-dir", default=simulation.log_dir)
     simulate.add_argument("--no-log", action="store_true")
     simulate.add_argument(
         "--no-plot",
@@ -82,7 +87,8 @@ def _build_parser() -> argparse.ArgumentParser:
         nargs=4,
         type=float,
         metavar=("X", "THETA", "X_DOT", "THETA_DOT"),
-        help="set the complete initial state",
+        default=simulation.initial_state,
+        help="set the complete initial state (default: %(default)s)",
     )
     simulate.add_argument("--initial-x", type=float, help="set initial cart position")
     simulate.add_argument(
@@ -97,28 +103,28 @@ def _build_parser() -> argparse.ArgumentParser:
     simulate.add_argument(
         "--max-accel",
         type=float,
-        default=10.0,
-        help="clip the cart acceleration to +/- this, in m/s^2 (default: 10)",
+        default=simulation.max_accel,
+        help="clip the cart acceleration to +/- this, in m/s^2 (default: %(default)s)",
     )
     simulate.add_argument(
         "--track-limit",
         type=float,
-        default=0.5,
+        default=simulation.track_limit,
         help="stop the run if the cart gets further than this from the center, "
-        "in m (default: 0.5)",
+        "in m (default: %(default)s)",
     )
     simulate.add_argument(
         "--controller",
         choices=("lqr", "mpc"),
-        default="lqr",
-        help="balance with LQR, or swing up and balance with nonlinear MPC",
+        default=control.controller,
+        help="balance with LQR, or swing up and balance with nonlinear MPC "
+        "(default: %(default)s)",
     )
     simulate.add_argument(
         "--horizon",
         type=int,
-        default=50,
-        help=f"MPC prediction steps of {MPC_STEP:g} s, or of --dt if that is longer "
-        "(default: 50)",
+        default=control.mpc.horizon,
+        help="number of MPC prediction steps (default: %(default)s)",
     )
     simulate.add_argument(
         "--q",
@@ -126,14 +132,16 @@ def _build_parser() -> argparse.ArgumentParser:
         type=float,
         metavar=("X", "THETA", "X_DOT", "THETA_DOT"),
         help="state weights, the diagonal of Q "
-        "(default: 7 0 0 0 for lqr, 5 10 0.1 0.1 for mpc)",
+        "(default: the q of the chosen controller in config.yml)",
     )
     simulate.add_argument(
-        "--r", type=float, help="input weight (default: 0.01)"
+        "--r",
+        type=float,
+        help="input weight (default: the r of the chosen controller in config.yml)",
     )
     animate = subparsers.add_parser("animate", help="animate a persisted simulation run")
     animate.add_argument("--tag", help="run tag; defaults to the most recent run")
-    animate.add_argument("--log-dir", default="artifacts/runs")
+    animate.add_argument("--log-dir", default=simulation.log_dir)
     animate.add_argument("--fps", type=float, default=30.0)
     animate.add_argument("--speed", type=float, default=1.0)
     animate.add_argument("--camera", choices=("fixed", "follow"), default="fixed")
@@ -142,7 +150,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="plot trajectories from a persisted simulation run",
     )
     plot.add_argument("--tag", help="run tag; defaults to the most recent run")
-    plot.add_argument("--log-dir", default="artifacts/runs")
+    plot.add_argument("--log-dir", default=simulation.log_dir)
     plot.add_argument(
         "--separate-windows",
         action="store_true",
@@ -156,7 +164,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--last", type=int, default=3, help="number of runs to compare (default: 3)"
     )
     compare.add_argument("--tag", help="only compare runs with this tag")
-    compare.add_argument("--log-dir", default="artifacts/runs")
+    compare.add_argument("--log-dir", default=simulation.log_dir)
     compare.add_argument(
         "--no-plot", action="store_true", help="only print the table"
     )
@@ -190,8 +198,8 @@ def _find_run(log_dir: str | Path, tag: str | None) -> Path:
 
 
 def _run_animation(args: argparse.Namespace) -> int:
-    from .animate_pendulum import animate
-    from .simulation_logging import load_run
+    from .plotting.animate_pendulum import animate
+    from .sim.simulation_logging import load_run
     import matplotlib.pyplot as plt
 
     run_path = _find_run(args.log_dir, args.tag)
@@ -228,21 +236,15 @@ def _run_compare(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_smoke_test() -> int:
-    model = _make_default_model()
+def _run_smoke_test(config: Config) -> int:
+    model = _make_model(config.simulation.pendulum)
     derivative = model.dynamics([0.0, 0.0, 0.0, 0.0], [0.0])
     print(f"cart-pole ready; upright derivative={derivative}")
     return 0
 
 
-def _make_default_model() -> CartPoleModel:
-    return CartPoleModel(
-        CartPoleParameters.uniform_rod(
-            cart_mass=1.0,
-            pendulum_mass=0.2,
-            pendulum_length=0.5,
-        )
-    )
+def _make_model(pendulum: PendulumConfig) -> CartPoleModel:
+    return CartPoleModel(CartPoleParameters.uniform_rod(**vars(pendulum)))
 
 
 def _make_simulator(plant: str, model: CartPoleModel) -> Simulator:
@@ -254,10 +256,7 @@ def _make_simulator(plant: str, model: CartPoleModel) -> Simulator:
 def _build_initial_state(args: argparse.Namespace) -> np.ndarray:
     """Build the initial state, applying individual options as overrides."""
 
-    if args.initial_state is None:
-        initial_state = np.zeros(4, dtype=float)
-    else:
-        initial_state = np.asarray(args.initial_state, dtype=float)
+    initial_state = np.array(args.initial_state, dtype=float)
 
     overrides = (
         (0, args.initial_x),
@@ -274,34 +273,40 @@ def _build_initial_state(args: argparse.Namespace) -> np.ndarray:
 
 
 def _make_controller(
-    args: argparse.Namespace, model: CartPoleModel
+    args: argparse.Namespace, model: CartPoleModel, mpc_config: MpcConfig
 ) -> tuple[Controller, dict[str, object]]:
     """Return the selected controller and its settings for the log."""
 
     Q, R = np.diag(args.q), np.array([[args.r]])
     settings: dict[str, object] = {"Q": args.q, "R": args.r}
     if args.controller == "mpc":
-        # Never plan with a shorter step than the time an input is held.
-        step = max(MPC_STEP, args.dt)
+        tuning = {
+            "horizon": args.horizon,
+            # Never plan with a shorter step than the time an input is held.
+            "step": max(mpc_config.step, args.dt),
+            "terminal_factor": mpc_config.terminal_factor,
+            "track_margin": mpc_config.track_margin,
+            "slack_weight": mpc_config.slack_weight,
+            "max_iterations": mpc_config.max_iterations,
+        }
         mpc = NMPC(
             model,
             Q=Q,
             R=R,
             max_accel=args.max_accel,
             track_limit=args.track_limit,
-            horizon=args.horizon,
-            step=step,
+            **tuning,
         )
-        return mpc.do_MPC, {**settings, "horizon": args.horizon, "step": step}
+        return mpc.do_MPC, {**settings, **tuning}
     lqr = LQR(
         model=model, x_op=np.zeros(4), u_op=np.zeros(1), dt=args.dt, Q=Q, R=R
     )
     return lqr.do_LQR, {**settings, "K": lqr.gain.reshape(-1)}
 
 
-def _run_simulation(args: argparse.Namespace) -> int:
-    model = _make_default_model()
-    controller, controller_settings = _make_controller(args, model)
+def _run_simulation(args: argparse.Namespace, config: Config) -> int:
+    model = _make_model(config.simulation.pendulum)
+    controller, controller_settings = _make_controller(args, model, config.control.mpc)
     logger = None
     if not args.no_log:
         logger = SimulationLogger(
@@ -336,7 +341,7 @@ def _run_simulation(args: argparse.Namespace) -> int:
     view = nullcontext()
     if args.view:
         # Imported here because it needs a display.
-        from .viewer import live_view
+        from .sim.viewer import live_view
 
         view = live_view(simulator, args.dt)
     with view as on_step:
@@ -367,16 +372,20 @@ def _run_simulation(args: argparse.Namespace) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI and return a process exit status."""
 
-    parser = _build_parser()
+    try:
+        config = load_config()
+    except ConfigError as error:
+        raise SystemExit(f"invertedpen: error: {error}") from None
+    parser = _build_parser(config)
     args = parser.parse_args(argv)
     if args.command == "smoke-test":
-        return _run_smoke_test()
+        return _run_smoke_test(config)
     if args.command == "simulate":
         if args.view and args.plant != "mujoco":
             parser.error("--view needs --plant mujoco")
-        default_q, default_r = DEFAULT_WEIGHTS[args.controller]
-        args.q = default_q if args.q is None else args.q
-        args.r = default_r if args.r is None else args.r
+        weights = getattr(config.control, args.controller)
+        args.q = list(weights.q) if args.q is None else args.q
+        args.r = weights.r if args.r is None else args.r
         if not np.all(np.isfinite(args.q)) or min(args.q) < 0 or args.q[0] == 0:
             parser.error("--q weights must be finite and >= 0, with X above 0")
         if not np.isfinite(args.r) or args.r <= 0:
@@ -387,7 +396,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             parser.error("--track-limit must be positive")
         if args.horizon < 1:
             parser.error("--horizon must be at least 1")
-        return _run_simulation(args)
+        return _run_simulation(args, config)
     if args.command == "animate":
         return _run_animation(args)
     if args.command == "plot":

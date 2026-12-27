@@ -4,8 +4,8 @@ import mujoco.viewer
 
 from invertedpen.app import SimulationApplication, SimulationConfig
 from invertedpen.models.cartpole import CartPoleParameters
-from invertedpen.mujoco_simulator import MujocoSimulator
-from invertedpen.viewer import live_view
+from invertedpen.sim.mujoco_simulator import MujocoSimulator
+from invertedpen.sim.viewer import live_view
 
 
 def test_run_finishes_after_window_is_closed(monkeypatch) -> None:

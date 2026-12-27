@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from invertedpen.comparison import comparison_table, run_metrics, weights_label
-from invertedpen.simulation_logging import SimulationLogger
+from invertedpen.plotting.comparison import comparison_table, run_metrics, weights_label
+from invertedpen.sim.simulation_logging import SimulationLogger
 
 
 def make_arrays(x, theta_deg, x_dot=None, accel=None):

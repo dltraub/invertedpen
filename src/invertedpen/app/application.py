@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .state_machine import ApplicationState, StateMachineError
-from ..simulation_logging import SimulationLogger
-from ..simulators import Simulator
+from ..sim.simulation_logging import SimulationLogger
+from ..sim.simulators import Simulator
 
 Controller = Callable[[np.ndarray], np.ndarray]
 

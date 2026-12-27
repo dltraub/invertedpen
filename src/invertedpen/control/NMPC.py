@@ -3,16 +3,13 @@ import numpy as np
 
 from ..models.cartpole import CartPoleModel
 
-TRACK_MARGIN = 0.01  # m, planned distance to the real track limit
-TERMINAL_FACTOR = 10.0  # weight of the final state relative to a stage
-SLACK_WEIGHT = 1000.0  # cost per m beyond the planned limit; 100 is too low to deter it
-
 
 class NMPC:
     """Nonlinear MPC that swings up and balances on a limited track.
 
     Multiple shooting: the states are decision variables too, tied together by
     the RK4 constraints. The problem is built once and solved at every call.
+    The tuning values are explained in ``config.yml``.
     """
 
     def __init__(
@@ -22,9 +19,12 @@ class NMPC:
         R: np.ndarray,
         max_accel: float,
         track_limit: float,
-        horizon: int = 50,
-        step: float = 0.02,
-        max_iterations: int = 500,
+        horizon: int,
+        step: float,
+        terminal_factor: float,
+        track_margin: float,
+        slack_weight: float,
+        max_iterations: int,
     ) -> None:
         self.model = model
         self.Q = Q
@@ -33,6 +33,9 @@ class NMPC:
         self.track_limit = track_limit
         self.horizon = horizon
         self.step = step
+        self.terminal_factor = terminal_factor
+        self.track_margin = track_margin
+        self.slack_weight = slack_weight
         self.predicted_states: np.ndarray | None = None
         self.predicted_inputs: np.ndarray | None = None
         self._build_problem(max_iterations)
@@ -45,8 +48,8 @@ class NMPC:
         slack = opti.variable(1, N)
         x0 = opti.parameter(self.model.state_size)
 
-        cost = TERMINAL_FACTOR * self._stage_cost(X[:, N], np.zeros(1))
-        cost += SLACK_WEIGHT * ca.sum2(slack)
+        cost = self.terminal_factor * self._stage_cost(X[:, N], np.zeros(1))
+        cost += self.slack_weight * ca.sum2(slack)
         opti.subject_to(X[:, 0] == x0)
         for k in range(N):
             cost += self.step * self._stage_cost(X[:, k], U[:, k])
@@ -57,7 +60,7 @@ class NMPC:
         # The track limit is soft: near the limit, small model errors would make
         # a hard one infeasible.
         position, overshoot = ca.vec(X[0, 1:]), ca.vec(slack)
-        limit = self.track_limit - TRACK_MARGIN
+        limit = self.track_limit - self.track_margin
         opti.subject_to(overshoot >= 0)
         if np.isfinite(limit):
             opti.subject_to(position <= limit + overshoot)

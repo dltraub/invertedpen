@@ -7,7 +7,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from .models.cartpole import CartPoleParameters
+from ..models.cartpole import CartPoleParameters
 
 MODEL_PATH = Path(__file__).parent / "models" / "cartpole.xml"
 INSTABILITY_WARNINGS = (

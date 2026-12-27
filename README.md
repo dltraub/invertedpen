@@ -27,6 +27,9 @@ invertedpen compare --tag tune --last 3                       # table and overla
 invertedpen animate --tag test --camera follow --speed 0.5
 ```
 
+All defaults (time step, steps, track limit, weights, MPC horizon, pendulum, ...) are in
+`src/invertedpen/config.yml`; command-line options override them for one run.
+
 Add `--help` to a command for all options. Useful for `simulate`: `--dt`,
 `--initial-state X THETA X_DOT THETA_DOT`, `--no-log`, `--no-plot`.
 
@@ -34,12 +37,12 @@ Add `--help` to a command for all options. Useful for `simulate`: `--dt`,
 MuJoCo viewer; close its window to continue. MuJoCo needs `--dt` in multiples of 0.001.
 
 `--controller` picks `lqr` (default) or `mpc`. `--horizon` sets the number of MPC prediction
-steps (default 50, of 0.02 s each).
+steps.
 
 `--q X THETA X_DOT THETA_DOT` and `--r` set the weights of the chosen controller, which are
 saved with the run. `compare` reports settling time as the time to stay within 1 cm and
-0.5° of upright. `--max-accel` clips the cart acceleration (default 10 m/s²).
-A run stops with an error if the cart gets further than `--track-limit` (default 0.5 m) from
+0.5° of upright. `--max-accel` clips the cart acceleration.
+A run stops with an error if the cart gets further than `--track-limit` from
 the center. The MPC plans within this limit; a shorter track may need other weights.
 
 Runs are saved to `artifacts/runs/<time>_<tag>_<id>/`: `trajectory.npz` holds the

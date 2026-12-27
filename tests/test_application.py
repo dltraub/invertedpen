@@ -8,8 +8,8 @@ from invertedpen.app import (
     StateMachineError,
 )
 from invertedpen.models.cartpole import CartPoleModel, CartPoleParameters
-from invertedpen.simulation_logging import SimulationLogger, load_run
-from invertedpen.simulators import EquationSimulator
+from invertedpen.sim.simulation_logging import SimulationLogger, load_run
+from invertedpen.sim.simulators import EquationSimulator
 
 
 def make_application(steps: int = 2) -> SimulationApplication:
@@ -93,7 +93,7 @@ def test_non_finite_command_is_rejected() -> None:
 
 
 def test_run_logs_common_samples_and_final_held_input(tmp_path) -> None:
-    from invertedpen.simulation_logging import SimulationLogger, load_run
+    from invertedpen.sim.simulation_logging import SimulationLogger, load_run
 
     logger = SimulationLogger(tmp_path, tag="application")
     application = make_application(steps=2)
@@ -109,7 +109,7 @@ def test_run_logs_common_samples_and_final_held_input(tmp_path) -> None:
 
 
 def test_failure_on_first_step_reports_the_real_error(tmp_path) -> None:
-    from invertedpen.simulation_logging import SimulationLogger
+    from invertedpen.sim.simulation_logging import SimulationLogger
 
     application = make_application(steps=1)
     application.logger = SimulationLogger(tmp_path, tag="application")

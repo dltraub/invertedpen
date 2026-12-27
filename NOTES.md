@@ -28,8 +28,8 @@ MuJoCo along the way.
 
 ## LQR weights
 
-Initial guesses, from Bryson's rule (the `--q` and `--r` defaults are now the last tuning
-below):
+Initial guesses, from Bryson's rule (the values in `src/invertedpen/config.yml` are now the
+last tuning below):
 `weight = 1 / (acceptable max)^2`, in SI units and radians.
 
 | Signal | Acceptable max | Weight |

@@ -1,7 +1,7 @@
 import numpy as np
 
 from invertedpen.models.cartpole import CartPoleModel, CartPoleParameters
-from invertedpen.simulators import EquationSimulator
+from invertedpen.sim.simulators import EquationSimulator
 
 
 def make_simulator() -> EquationSimulator:
