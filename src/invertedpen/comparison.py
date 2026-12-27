@@ -40,11 +40,14 @@ def run_metrics(arrays: Mapping[str, np.ndarray]) -> dict[str, float | None]:
 
 
 def weights_label(metadata: Mapping[str, Any]) -> str:
-    """Describe a run's LQR weights, which older runs did not log."""
-    lqr = metadata.get("configuration", {}).get("lqr")
-    if lqr is None:
-        return "not logged"
-    return f"Q=({', '.join(f'{weight:g}' for weight in lqr['Q'])}) R={lqr['R']:g}"
+    """Describe a run's controller weights, which older runs did not log."""
+    configuration = metadata.get("configuration", {})
+    for controller in ("lqr", "mpc"):
+        if controller in configuration:
+            settings = configuration[controller]
+            weights = ", ".join(f"{weight:g}" for weight in settings["Q"])
+            return f"{controller} Q=({weights}) R={settings['R']:g}"
+    return "not logged"
 
 
 def comparison_table(run_paths: Sequence[Path]) -> str:

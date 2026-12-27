@@ -14,9 +14,7 @@ def make_mpc(**options) -> NMPC:
         MODEL,
         Q=np.diag([5.0, 10.0, 0.1, 0.1]),
         R=np.array([[0.01]]),
-        max_accel=10.0,
-        track_limit=0.5,
-        **options,
+        **{"max_accel": 10.0, "track_limit": 0.5, **options},
     )
 
 
@@ -78,3 +76,13 @@ def test_state_outside_the_track_is_planned_back_inside() -> None:
 def test_solver_failure_is_raised() -> None:
     with pytest.raises(RuntimeError, match="Maximum_Iterations_Exceeded"):
         make_mpc(max_iterations=1).do_MPC(HANGING)
+
+
+@pytest.mark.parametrize(
+    "options", [{"horizon": 1}, {"track_limit": np.inf}, {"max_accel": np.inf}]
+)
+def test_extreme_settings_still_give_an_input(options) -> None:
+    accel = make_mpc(**options).do_MPC(np.array([0.0, 0.05, 0.0, 0.0]))
+
+    assert accel.shape == (1,)
+    assert np.isfinite(accel).all()

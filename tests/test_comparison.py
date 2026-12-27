@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from invertedpen.comparison import comparison_table, run_metrics
+from invertedpen.comparison import comparison_table, run_metrics, weights_label
 from invertedpen.simulation_logging import SimulationLogger
 
 
@@ -53,3 +53,10 @@ def test_table_handles_runs_without_logged_weights(tmp_path) -> None:
     assert "not logged" in table
     assert "never" in table
     assert "3.00 N" in table
+
+
+@pytest.mark.parametrize("controller", ["lqr", "mpc"])
+def test_weights_label_names_the_controller(controller) -> None:
+    metadata = {"configuration": {controller: {"Q": [5, 10, 0.1, 0.1], "R": 0.01}}}
+
+    assert weights_label(metadata) == f"{controller} Q=(5, 10, 0.1, 0.1) R=0.01"

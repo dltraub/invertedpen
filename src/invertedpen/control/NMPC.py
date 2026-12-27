@@ -59,8 +59,9 @@ class NMPC:
         position, overshoot = ca.vec(X[0, 1:]), ca.vec(slack)
         limit = self.track_limit - TRACK_MARGIN
         opti.subject_to(overshoot >= 0)
-        opti.subject_to(position <= limit + overshoot)
-        opti.subject_to(position >= -limit - overshoot)
+        if np.isfinite(limit):
+            opti.subject_to(position <= limit + overshoot)
+            opti.subject_to(position >= -limit - overshoot)
 
         opti.solver(
             "ipopt",
@@ -113,7 +114,8 @@ class NMPC:
         solution = self._opti.solve()
 
         self.predicted_states = solution.value(self._X)
-        self.predicted_inputs = solution.value(self._U).reshape(
-            self.model.input_size, self.horizon
+        # CasADi returns a vector here, or a float for a horizon of 1.
+        self.predicted_inputs = np.reshape(
+            solution.value(self._U), (self.model.input_size, self.horizon)
         )
         return self.predicted_inputs[:, 0].copy()

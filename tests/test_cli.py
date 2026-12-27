@@ -378,3 +378,27 @@ def test_simulate_rejects_invalid_track_limit(capsys) -> None:
     with pytest.raises(SystemExit):
         main(["simulate", "--no-log", "--track-limit", "0"])
     assert "error: --track-limit" in capsys.readouterr().err
+
+
+def test_simulate_logs_the_mpc_settings(tmp_path) -> None:
+    configuration = _simulate(tmp_path, "--controller", "mpc", "--horizon", "30")
+
+    assert configuration["controller"] == "mpc"
+    assert configuration["mpc"] == {
+        "Q": [5.0, 10.0, 0.1, 0.1], "R": 0.01, "horizon": 30, "step": 0.02
+    }
+    assert "lqr" not in configuration
+
+
+def test_weight_options_also_set_the_mpc_weights(tmp_path) -> None:
+    options = ["--controller", "mpc", "--q", "1", "2", "3", "4", "--r", "0.5"]
+    mpc = _simulate(tmp_path, *options)["mpc"]
+
+    assert mpc["Q"] == [1.0, 2.0, 3.0, 4.0]
+    assert mpc["R"] == 0.5
+
+
+def test_simulate_rejects_an_invalid_horizon(capsys) -> None:
+    with pytest.raises(SystemExit):
+        main(["simulate", "--no-log", "--controller", "mpc", "--horizon", "0"])
+    assert "error: --horizon" in capsys.readouterr().err

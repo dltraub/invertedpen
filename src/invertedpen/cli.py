@@ -12,6 +12,7 @@ import numpy as np
 
 from . import __version__
 from .app import SimulationApplication, SimulationConfig
+from .app.application import Controller
 from .comparison import comparison_table
 from .models.cartpole import CartPoleModel, CartPoleParameters
 from . import plotting
@@ -19,6 +20,14 @@ from .mujoco_simulator import MujocoSimulator
 from .simulation_logging import SimulationLogger
 from .simulators import EquationSimulator, Simulator
 from .control.LQR import LQR
+from .control.NMPC import NMPC
+
+# How the LQR weights were chosen: see "LQR weights" in NOTES.md.
+DEFAULT_WEIGHTS = {
+    "lqr": ([7.0, 0.0, 0.0, 0.0], 0.01),
+    "mpc": ([5.0, 10.0, 0.1, 0.1], 0.01),
+}
+MPC_STEP = 0.02
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -98,17 +107,29 @@ def _build_parser() -> argparse.ArgumentParser:
         help="stop the run if the cart gets further than this from the center, "
         "in m (default: 0.5)",
     )
-    # How the default weights were chosen: see "LQR weights" in NOTES.md.
+    simulate.add_argument(
+        "--controller",
+        choices=("lqr", "mpc"),
+        default="lqr",
+        help="balance with LQR, or swing up and balance with nonlinear MPC",
+    )
+    simulate.add_argument(
+        "--horizon",
+        type=int,
+        default=50,
+        help=f"MPC prediction steps of {MPC_STEP:g} s, or of --dt if that is longer "
+        "(default: 50)",
+    )
     simulate.add_argument(
         "--q",
         nargs=4,
         type=float,
-        default=[7.0, 0.0, 0.0, 0.0],
         metavar=("X", "THETA", "X_DOT", "THETA_DOT"),
-        help="LQR state weights, the diagonal of Q (default: 7 0 0 0)",
+        help="state weights, the diagonal of Q "
+        "(default: 7 0 0 0 for lqr, 5 10 0.1 0.1 for mpc)",
     )
     simulate.add_argument(
-        "--r", type=float, default=0.01, help="LQR input weight (default: 0.01)"
+        "--r", type=float, help="input weight (default: 0.01)"
     )
     animate = subparsers.add_parser("animate", help="animate a persisted simulation run")
     animate.add_argument("--tag", help="run tag; defaults to the most recent run")
@@ -252,16 +273,35 @@ def _build_initial_state(args: argparse.Namespace) -> np.ndarray:
     return initial_state
 
 
+def _make_controller(
+    args: argparse.Namespace, model: CartPoleModel
+) -> tuple[Controller, dict[str, object]]:
+    """Return the selected controller and its settings for the log."""
+
+    Q, R = np.diag(args.q), np.array([[args.r]])
+    settings: dict[str, object] = {"Q": args.q, "R": args.r}
+    if args.controller == "mpc":
+        # Never plan with a shorter step than the time an input is held.
+        step = max(MPC_STEP, args.dt)
+        mpc = NMPC(
+            model,
+            Q=Q,
+            R=R,
+            max_accel=args.max_accel,
+            track_limit=args.track_limit,
+            horizon=args.horizon,
+            step=step,
+        )
+        return mpc.do_MPC, {**settings, "horizon": args.horizon, "step": step}
+    lqr = LQR(
+        model=model, x_op=np.zeros(4), u_op=np.zeros(1), dt=args.dt, Q=Q, R=R
+    )
+    return lqr.do_LQR, {**settings, "K": lqr.gain.reshape(-1)}
+
+
 def _run_simulation(args: argparse.Namespace) -> int:
     model = _make_default_model()
-    LQR_controller = LQR(
-        model=model,
-        x_op=np.zeros(4),
-        u_op=np.zeros(1),
-        dt=args.dt,
-        Q=np.diag(args.q),
-        R=np.array([[args.r]]),
-    )
+    controller, controller_settings = _make_controller(args, model)
     logger = None
     if not args.no_log:
         logger = SimulationLogger(
@@ -270,12 +310,8 @@ def _run_simulation(args: argparse.Namespace) -> int:
             metadata={
                 "model": "cartpole",
                 "plant": args.plant,
-                "controller": "lqr",
-                "lqr": {
-                    "Q": args.q,
-                    "R": args.r,
-                    "K": LQR_controller.gain.reshape(-1),
-                },
+                "controller": args.controller,
+                args.controller: controller_settings,
                 "parameters": vars(model.parameters),
                 "simulation": {
                     "dt": args.dt,
@@ -313,7 +349,7 @@ def _run_simulation(args: argparse.Namespace) -> int:
                 max_accel=args.max_accel,
                 track_limit=args.track_limit,
             ),
-            LQR_controller.do_LQR,
+            controller,
             logger=logger,
             on_step=on_step,
         ).run()
@@ -338,6 +374,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "simulate":
         if args.view and args.plant != "mujoco":
             parser.error("--view needs --plant mujoco")
+        default_q, default_r = DEFAULT_WEIGHTS[args.controller]
+        args.q = default_q if args.q is None else args.q
+        args.r = default_r if args.r is None else args.r
         if not np.all(np.isfinite(args.q)) or min(args.q) < 0 or args.q[0] == 0:
             parser.error("--q weights must be finite and >= 0, with X above 0")
         if not np.isfinite(args.r) or args.r <= 0:
@@ -346,6 +385,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             parser.error("--max-accel must be positive")
         if not args.track_limit > 0:
             parser.error("--track-limit must be positive")
+        if args.horizon < 1:
+            parser.error("--horizon must be at least 1")
         return _run_simulation(args)
     if args.command == "animate":
         return _run_animation(args)
