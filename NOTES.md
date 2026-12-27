@@ -45,6 +45,11 @@ The maxima are preferences, not limits: LQR does not enforce them.
 I tuned this for bettler settling time and lower inputs to [50.0, 35.0, 4.0, 0.01], [0.1]
 Even lower settling time and max input was reached with [7, 0, 0, 0] [0.01]
 
+
+## MPC
+
+Raise slack weight further if running into walls is still a problem
+
 ## Hardware ideas
 
 - NEMA17 stepper, TMC2209 driver, GT2 belt, linear rail; AS5600 or ~600 PPR encoder.
