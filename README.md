@@ -28,7 +28,7 @@ invertedpen animate --tag test --camera follow --speed 0.5
 ```
 
 All defaults (time step, steps, track limit, weights, MPC horizon, pendulum, ...) are in
-`src/invertedpen/config.yml`; command-line options override them for one run.
+`src/invertedpen/config/config.yml`; command-line options override them for one run.
 
 Add `--help` to a command for all options. Useful for `simulate`: `--dt`,
 `--initial-state X THETA X_DOT THETA_DOT`, `--no-log`, `--no-plot`.
@@ -44,6 +44,9 @@ saved with the run. `compare` reports settling time as the time to stay within 1
 0.5° of upright. `--max-accel` clips the cart acceleration.
 A run stops with an error if the cart gets further than `--track-limit` from
 the center. The MPC plans within this limit; a shorter track may need other weights.
+
+To not save runs by default, set `log: false` in the config; `--log` and `--no-log` override
+it for one run. Plots are only shown for saved runs.
 
 Runs are saved to `artifacts/runs/<time>_<tag>_<id>/`: `trajectory.npz` holds the
 signals, `metadata.json` the settings and versions.

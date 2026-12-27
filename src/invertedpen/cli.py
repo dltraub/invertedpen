@@ -71,7 +71,13 @@ def _build_parser(config: Config) -> argparse.ArgumentParser:
     )
     simulate.add_argument("--tag", default="simulation")
     simulate.add_argument("--log-dir", default=simulation.log_dir)
-    simulate.add_argument("--no-log", action="store_true")
+    simulate.add_argument(
+        "--log",
+        action=argparse.BooleanOptionalAction,
+        default=simulation.log,
+        help="save the run; plots are only shown for saved runs "
+        "(default: %(default)s)",
+    )
     simulate.add_argument(
         "--no-plot",
         action="store_true",
@@ -308,7 +314,7 @@ def _run_simulation(args: argparse.Namespace, config: Config) -> int:
     model = _make_model(config.simulation.pendulum)
     controller, controller_settings = _make_controller(args, model, config.control.mpc)
     logger = None
-    if not args.no_log:
+    if args.log:
         logger = SimulationLogger(
             args.log_dir,
             tag=args.tag,

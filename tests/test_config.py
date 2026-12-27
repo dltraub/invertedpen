@@ -95,6 +95,7 @@ def test_log_dir_comes_from_the_config(tmp_path, edit_config, capsys) -> None:
         ("    horizon: 50", "", "control.mpc.horizon is missing"),
         ("steps: 100", "steps: 1.5", "simulation.steps"),
         ("steps: 100", "steps: yes", "simulation.steps"),
+        ("log: true", "log: 1", "simulation.log must be true or false"),
         ("dt: 0.01 ", "dt: fast ", "simulation.dt"),
         ("[7.0, 0.0, 0.0, 0.0]", "[7.0, 0.0]", "control.lqr.q"),
         ("controller: lqr", "controller: pid", "control.controller"),
@@ -115,3 +116,23 @@ def test_invalid_values_are_rejected_like_options(edit_config, capsys) -> None:
         main(["simulate", "--no-log"])
 
     assert "--track-limit must be positive" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("setting", "options", "saved"),
+    [
+        ("true", [], True),
+        ("false", [], False),
+        ("true", ["--no-log"], False),
+        ("false", ["--log"], True),
+    ],
+)
+def test_logging_default_can_be_overridden(
+    tmp_path, edit_config, setting, options, saved
+) -> None:
+    edit_config("log: true", f"log: {setting}")
+    log_dir = tmp_path / "runs"
+    arguments = ["simulate", "--steps", "1", "--no-plot", "--log-dir", str(log_dir)]
+    assert main([*arguments, *options]) == 0
+
+    assert log_dir.exists() == saved

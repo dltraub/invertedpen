@@ -36,6 +36,7 @@ class SimulationSettings:
     initial_state: StateVector
     max_accel: float
     track_limit: float
+    log: bool
     log_dir: str
     pendulum: PendulumConfig
 
@@ -125,5 +126,7 @@ def _convert(kind: Any, value: Any, name: str) -> Any:
             pass
     elif type(value) is kind:
         return value
-    expected = {float: "a number", int: "a whole number", str: "text"}[kind]
+    expected = {
+        float: "a number", int: "a whole number", str: "text", bool: "true or false"
+    }[kind]  # fmt: skip
     raise ConfigError(f"{name} must be {expected}, got {value!r}")

@@ -7,6 +7,7 @@ simulation:
   initial_state: [0.0, 0.0, 0.0, 0.0]  # x, theta, x_dot, theta_dot (theta 0 = upright)
   max_accel: 10.0         # m/s^2, motor limit for every controller
   track_limit: 0.5        # m from the center; a run that gets further stops
+  log: true               # save runs; plots are only shown for saved runs
   log_dir: artifacts/runs
   pendulum:               # uniform rod; also the model used by the controllers
     cart_mass: 1.0        # kg

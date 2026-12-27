@@ -28,7 +28,7 @@ MuJoCo along the way.
 
 ## LQR weights
 
-Initial guesses, from Bryson's rule (the values in `src/invertedpen/config.yml` are now the
+Initial guesses, from Bryson's rule (the values in `src/invertedpen/config/config.yml` are now the
 last tuning below):
 `weight = 1 / (acceptable max)^2`, in SI units and radians.
 
