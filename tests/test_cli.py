@@ -406,11 +406,17 @@ def test_simulate_rejects_an_invalid_horizon(capsys) -> None:
 
 
 @pytest.mark.parametrize("plant", ["equations", "mujoco"])
-@pytest.mark.parametrize("track_limit", [0.5, 0.3])
-def test_mpc_swings_up_and_balances(tmp_path, plant, track_limit) -> None:
+@pytest.mark.parametrize(
+    ("start_angle", "track_limit"),
+    # From 0.5 rad, a cheap track violation tempts the MPC off the track.
+    [(np.pi, 0.5), (np.pi, 0.3), (0.5, 0.5), (0.5, 0.3)],
+)
+def test_mpc_swings_up_and_balances(
+    tmp_path, plant, start_angle, track_limit
+) -> None:
     arguments = [
         "simulate", "--controller", "mpc", "--plant", plant, "--steps", "600",
-        "--initial-theta", str(np.pi), "--track-limit", str(track_limit),
+        "--initial-theta", str(start_angle), "--track-limit", str(track_limit),
     ]  # fmt: skip
     assert main([*arguments, "--log-dir", str(tmp_path), "--no-plot"]) == 0
 

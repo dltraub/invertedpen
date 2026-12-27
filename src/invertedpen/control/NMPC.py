@@ -5,7 +5,7 @@ from ..models.cartpole import CartPoleModel
 
 TRACK_MARGIN = 0.01  # m, planned distance to the real track limit
 TERMINAL_FACTOR = 10.0  # weight of the final state relative to a stage
-SLACK_WEIGHT = 100.0  # cost per m beyond the planned track limit
+SLACK_WEIGHT = 1000.0  # cost per m beyond the planned limit; 100 is too low to deter it
 
 
 class NMPC:

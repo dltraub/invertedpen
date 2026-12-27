@@ -134,7 +134,7 @@ class NMPC:
 ```
 stage(x, u) = q_x x^2 + q_theta 2(1 - cos theta) + q_xd x_dot^2 + q_thd theta_dot^2 + r u^2
 
-minimize    sum_k h * stage(X_k, U_k)  +  10 * stage(X_N, 0)  +  100 * sum_k s_k
+minimize    sum_k h * stage(X_k, U_k)  +  10 * stage(X_N, 0)  +  1000 * sum_k s_k
 subject to  X_0 = measured state
             X_{k+1} = RK4(X_k, U_k, h)
             |U_k| <= max_accel
@@ -328,5 +328,5 @@ def test_mpc_swings_up_and_balances(tmp_path, plant, track_limit) -> None:
 
 ## Known limits
 
-- Not every start is recoverable on a short track: at ±0.3 m, starting at 2 rad leaves the track, and the run stops with an error.
+- A slack weight of 100, as first planned, let the MPC leave the track from about 0.5 rad. The final review found this; it is now 1000.
 - Prototype solves took about 5 ms typically and up to 22 ms from hanging at ±0.5 m (46 ms from 2 rad), so some already exceed the 10 ms control step. That doesn't matter in simulation but will in step 5.
