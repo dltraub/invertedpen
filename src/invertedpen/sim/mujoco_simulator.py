@@ -9,7 +9,7 @@ import numpy as np
 
 from ..models.cartpole import CartPoleParameters
 
-MODEL_PATH = Path(__file__).parent / "models" / "cartpole.xml"
+MODEL_PATH = Path(__file__).parent.parent / "models" / "cartpole.xml"
 INSTABILITY_WARNINGS = (
     mujoco.mjtWarning.mjWARN_BADQPOS,
     mujoco.mjtWarning.mjWARN_BADQVEL,
