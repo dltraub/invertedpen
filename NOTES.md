@@ -45,10 +45,26 @@ The maxima are preferences, not limits: LQR does not enforce them.
 I tuned this for bettler settling time and lower inputs to [50.0, 35.0, 4.0, 0.01], [0.1]
 Even lower settling time and max input was reached with [7, 0, 0, 0] [0.01]
 
-
 ## MPC
 
-Raise slack weight further if running into walls is still a problem
+50 steps of 0.02 s (1 s ahead), re-solved every 0.01 s. Measured on 2026-12-27 with the
+weights in the config, from rest at x = 0 (MuJoCo; the equations differ by at most 0.03 s
+and 4 mm):
+
+| Start angle | Track | Settling time | Furthest x |
+|---|---|---|---|
+| 180° (hanging) | ±0.5 m | 2.1 s | 0.33 m |
+| 180° (hanging) | ±0.3 m | 2.8 s | 0.29 m |
+| 29° | ±0.5 m | 2.1 s | 0.19 m |
+| 10° | ±0.5 m | 1.6 s | 0.13 m |
+
+Solve time on my laptop (i7-11800H): about 5 ms typically, up to 25 ms during the swing-up,
+and 40-90 ms for the first solve, which has no previous plan to start from. From hanging,
+7-13% of the solves take longer than the 10 ms control step, so this is not real-time yet.
+
+- Keep `horizon * step` near 1 s. With 0.5 s the cart uses almost the whole track.
+- With `max_accel` 5 it never swings up at horizon 50; horizon 75 works.
+- Raise slack weight further if running into walls is still a problem
 
 ## Hardware ideas
 
